@@ -45,6 +45,10 @@ struct CoolifyAPIEndpoint {
         URL(string: baseDomain + "/api/v1/applications/" + appUUID)
     }
     
+    static func environmentVariables(_ appUUID: String, domain baseDomain: String) -> URL? {
+        app(appUUID, domain: baseDomain)?.appending(path: "envs")
+    }
+
     static func openAPI(domain baseDomain: String) -> URL? {
         URL(string: baseDomain + "/openapi.json")
     }

@@ -74,10 +74,17 @@ struct CoolifyAppDetails: View {
                 }
             }
             
+            Section {
+                NavigationLink("Environment variables", value: CoolifyEnvironmentVariablesRoute.variables)
+            }
+
             Section("Deployments") {
                 CoolifyDeploymentList()
                     .environment(vm)
             }
+        }
+        .navigationDestination(for: CoolifyEnvironmentVariablesRoute.self) { _ in
+            CoolifyEnvironmentVariablesView(appUUID: app.uuid)
         }
         .navigationTitle(app.name)
         .navSubtitle(app.description ?? "")
