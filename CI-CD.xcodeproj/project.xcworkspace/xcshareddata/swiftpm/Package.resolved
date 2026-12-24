@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/TopScrech/ASC",
       "state" : {
-        "revision" : "11fd0e9a9e933e68161403a2722a3cff2b970bed",
-        "version" : "1.1.2"
+        "revision" : "b99ab228d2f927f8f967dca64c5cc6d6c1ffb91c",
+        "version" : "1.0.0"
       }
     },
     {
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/TopScrech/ScrechKit",
       "state" : {
-        "revision" : "004be44029271054abc914820d6cd9e345d5d878",
-        "version" : "1.0.17"
+        "revision" : "c8933a94b1b0cff9eec98d0a558a389eef269f69",
+        "version" : "1.0.18"
       }
     },
     {
