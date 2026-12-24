@@ -16,7 +16,7 @@ struct ConnectWebSignInView: View {
             VStack {
                 if let errorMessage = vm.errorMessage {
                     Text(errorMessage)
-                        .foregroundStyle(.secondary)
+                        .secondary()
                         .padding()
                 }
 

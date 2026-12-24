@@ -1,4 +1,4 @@
-import SwiftUI
+import ScrechKit
 import ASC
 
 struct ActionProgressView: View {
@@ -26,11 +26,11 @@ struct ActionProgressView: View {
                     
                 case .canceled:
                     Label("Canceled", systemImage: "stop.circle")
-                        .foregroundStyle(.secondary)
+                        .secondary()
                     
                 case .skipped:
                     Label("Skipped", systemImage: "forward.end.circle")
-                        .foregroundStyle(.secondary)
+                        .secondary()
                 }
             } else if action.isPendingBetaReview {
                 Label("Pending beta review", systemImage: "clock")
@@ -39,7 +39,7 @@ struct ActionProgressView: View {
                 switch progress {
                 case .pending:
                     Label("Pending", systemImage: "clock")
-                        .foregroundStyle(.secondary)
+                        .secondary()
                     
                 case .running:
                     ProgressView()
@@ -50,11 +50,11 @@ struct ActionProgressView: View {
                     
                 case .complete:
                     Label("Complete", systemImage: "checkmark.circle")
-                        .foregroundStyle(.secondary)
+                        .secondary()
                 }
             } else {
                 Label("Status unavailable", systemImage: "questionmark.circle")
-                    .foregroundStyle(.secondary)
+                    .secondary()
             }
         }
         .labelStyle(CompactStatusLabelStyle())
