@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/TopScrech/ASC",
       "state" : {
-        "revision" : "b99ab228d2f927f8f967dca64c5cc6d6c1ffb91c",
-        "version" : "1.0.0"
+        "revision" : "11fd0e9a9e933e68161403a2722a3cff2b970bed",
+        "version" : "1.1.2"
       }
     },
     {

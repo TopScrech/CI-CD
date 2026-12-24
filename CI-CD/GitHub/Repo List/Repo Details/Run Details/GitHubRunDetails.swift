@@ -22,7 +22,7 @@ struct GitHubRunDetails: View {
                 GitHubArtifactList(artifacts: vm.artifacts, errorMessage: vm.errorMessage)
             }
         }
-        .navigationTitle(run.name ?? "Run")
+        .navigationTitle(run.name ?? String(localized: "Run"))
         .refreshableTask {
             await refresh()
         }

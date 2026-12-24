@@ -47,7 +47,7 @@ struct BuildCard: View {
                 
                 VStack(alignment: .leading) {
                     if differentiateWithoutColor, let status = build.attributes?.completionStatus {
-                        Text(status.rawValue)
+                        Text(status.title)
                     }
                     
                     HStack {

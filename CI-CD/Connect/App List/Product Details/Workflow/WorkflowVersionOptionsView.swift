@@ -9,7 +9,7 @@ struct WorkflowVersionOptionsView: View {
             Section("Aliases") {
                 ForEach(options.filter(\.isAlias)) { option in
                     WorkflowVersionAliasLabelView(
-                        name: option.name,
+                        name: option.title,
                         currentVersion: option.currentVersion(in: catalog)
                     )
                     .tag(Optional(option.id))

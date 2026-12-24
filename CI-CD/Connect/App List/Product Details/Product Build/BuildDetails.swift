@@ -19,7 +19,9 @@ struct BuildDetails: View {
             
             Section {
                 if let startedReason = build.attributes?.startReason {
-                    LabeledContent("Start condition", value: startedReason.rawValue.lowercased().capitalized)
+                    LabeledContent("Start condition") {
+                        Text(startedReason.title)
+                    }
                 }
                 
                 if let created = build.attributes?.createdDate {

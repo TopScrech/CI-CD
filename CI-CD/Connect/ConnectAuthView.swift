@@ -132,7 +132,7 @@ struct ConnectAuthView: View {
 #endif
             }
             
-            PlaceholderTextEditor("Private key", text: $account.privateKey)
+            PlaceholderTextEditor(String(localized: "Private key"), text: $account.privateKey)
                 .autocorrectionDisabled()
                 .onChange(of: account.privateKey, account.touch)
 #if !os(macOS)

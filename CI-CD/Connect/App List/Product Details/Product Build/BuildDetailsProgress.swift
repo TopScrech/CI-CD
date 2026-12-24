@@ -28,7 +28,7 @@ struct BuildDetailsProgress: View {
                     
                     Spacer()
                     
-                    Text(executionProgress.rawValue.lowercased().capitalized)
+                    Text(executionProgress.title)
                         .secondary()
                     
                     if executionProgress == .running {
@@ -57,7 +57,7 @@ struct BuildDetailsProgress: View {
                     
                     Spacer()
                     
-                    Text(completionStatus.rawValue.lowercased().capitalized)
+                    Text(completionStatus.title)
                         .secondary()
                 }
             }

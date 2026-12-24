@@ -87,7 +87,6 @@
           "target": "visionOS",
           "exclusions": [
             "AppIcon.icon",
-            "Localizable.xcstrings",
             "iOS.plist",
           ],
         }, {

@@ -77,7 +77,7 @@ struct WorkflowEditorView: View {
         } catch is CancellationError {
             return
         } catch {
-            vm.errorTitle = "Could not refresh workflow"
+            vm.errorTitle = String(localized: "Could not refresh workflow")
             vm.errorMessage = error.localizedDescription
             vm.showError = true
         }
@@ -103,7 +103,7 @@ struct WorkflowEditorView: View {
             )
             dismiss()
         } catch {
-            vm.errorTitle = "Could not save workflow"
+            vm.errorTitle = String(localized: "Could not save workflow")
             vm.errorMessage = error.localizedDescription
             vm.showError = true
         }

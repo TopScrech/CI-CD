@@ -22,7 +22,7 @@ struct IssueCard: View {
                 HStack(spacing: 0) {
                     Text(icon)
                     
-                    Text(issue.attributes?.issueType?.rawValue.lowercased().capitalized ?? "-")
+                    Text(issue.attributes?.issueType?.title ?? "—")
                         .secondary()
                 }
                 

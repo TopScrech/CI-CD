@@ -97,7 +97,7 @@ struct ProductDetails: View {
                     Button {
                         selectedAuthor = author
                     } label: {
-                        Text(author.displayName ?? "Unknown Author")
+                        Text(author.displayName ?? String(localized: "Unknown author"))
                         
                         if selectedAuthor == author {
                             Image(systemName: "checkmark")

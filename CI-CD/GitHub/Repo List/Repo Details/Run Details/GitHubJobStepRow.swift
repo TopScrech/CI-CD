@@ -21,10 +21,6 @@ struct GitHubJobStepRow: View {
     }
     
     private var statusText: String {
-        if let conclusion = step.conclusion {
-            return conclusion
-        }
-        
-        return step.status
+        GitHubStatusTitle.run(step.conclusion ?? step.status)
     }
 }
