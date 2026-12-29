@@ -218,6 +218,7 @@ struct PanelSidebarView: View {
 
     PanelSidebarView(sidebarProgress: $sidebarProgress)
         .environmentObject(ValueStore())
+        .environment(ConnectUsageVM())
         .modelContainer(PreviewModelContainer.inMemory)
 }
 #endif

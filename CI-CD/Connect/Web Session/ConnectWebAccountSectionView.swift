@@ -13,7 +13,7 @@ struct ConnectWebAccountSectionView: View {
             if let provider {
                 LabeledContent("Team", value: provider.name)
 
-                ConnectWebSignInButton(accountID: accountID, isReconnect: true)
+                ConnectWebSignInButton(accountID: accountID, title: "Reconnect")
 
                 AsyncButton("Disconnect", systemImage: "person.crop.circle.badge.minus", role: .destructive) {
                     do {

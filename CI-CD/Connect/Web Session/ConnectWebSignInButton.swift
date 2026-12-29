@@ -5,13 +5,10 @@ struct ConnectWebSignInButton: View {
     @State private var showSignIn = false
 
     let accountID: UUID
-    var isReconnect = false
+    var title: LocalizedStringKey = "Sign in to App Store Connect"
 
     var body: some View {
-        Button(
-            isReconnect ? "Reconnect" : "Sign in to App Store Connect",
-            systemImage: "person.crop.circle"
-        ) {
+        Button(title, systemImage: "person.crop.circle") {
             showSignIn = true
         }
         .foregroundStyle(.primary)

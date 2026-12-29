@@ -44,5 +44,6 @@ struct HomeView: View {
     HomeView()
         .darkSchemePreferred()
         .environmentObject(ValueStore())
+        .environment(ConnectUsageVM())
         .modelContainer(PreviewModelContainer.inMemory)
 }

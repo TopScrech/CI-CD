@@ -4,7 +4,7 @@ import ASC
 struct ConnectAppList: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var vm = AppListVM()
-    @State private var usageVM = ConnectUsageVM()
+    @Environment(ConnectUsageVM.self) private var usageVM
     @EnvironmentObject private var store: ValueStore
     
     @State private var sheetAuth = false
@@ -38,13 +38,13 @@ struct ConnectAppList: View {
         }
         .animation(reduceMotion ? nil : .default, value: products.map(\.id))
         .scrollIndicators(.never)
-        .environment(usageVM)
-        .task(id: "\(store.connectAccount?.id.uuidString ?? "").\(store.connectDemoMode).\(store.connectRefreshToken)") {
-            await loadUsage()
-        }
-        .refreshableTask {
+        .task {
             fetch()
-            await loadUsage()
+            usageVM.refresh(account: store.connectAccount)
+        }
+        .refreshable {
+            usageVM.refresh(account: store.connectAccount)
+            await Task { await loadProducts() }.value
         }
         .sheet($sheetAuth) {
             ConnectAuthView {
@@ -56,23 +56,15 @@ struct ConnectAppList: View {
         .onChange(of: store.connectRefreshToken, fetch)
     }
     
-    private func loadUsage() async {
-        guard !store.connectDemoMode, let accountID = store.connectAccount?.id else {
-            usageVM.reset()
-            return
-        }
-        if #available(iOS 26, macOS 26, visionOS 26, *) {
-            await usageVM.load(accountID: accountID)
-        }
+    private func fetch() {
+        Task { await loadProducts() }
     }
 
-    private func fetch() {
-        Task {
-            if store.connectDemoMode {
-                vm.products = [CiProduct.preview]
-            } else {
-                try? await vm.fetchProducts(store: store)
-            }
+    private func loadProducts() async {
+        if store.connectDemoMode {
+            vm.products = [CiProduct.preview]
+        } else {
+            try? await vm.fetchProducts(store: store)
         }
     }
 }
@@ -81,4 +73,5 @@ struct ConnectAppList: View {
     ConnectAppList()
         .darkSchemePreferred()
         .environmentObject(ValueStore())
+        .environment(ConnectUsageVM())
 }

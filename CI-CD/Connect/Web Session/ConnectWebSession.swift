@@ -62,25 +62,29 @@ enum ConnectWebSession {
         guard let url = URL(string: "https://appstoreconnect.apple.com/") else {
             throw ConnectWebError.signInRequired
         }
-        let timeout = Task {
-            try await Task.sleep(for: .seconds(30))
-            page.stopLoading()
-        }
-        defer {
-            timeout.cancel()
-            page.stopLoading()
-        }
-        for try await _ in page.load(URLRequest(url: url, timeoutInterval: 30)) {
-            try Task.checkCancellation()
-        }
-        try Task.checkCancellation()
-        let current = try await currentProvider(page: page, accountID: accountID)
+        // The load's event sequence may never end, so ask for the session instead of awaiting it
+        page.load(URLRequest(url: url, timeoutInterval: 10))
+        defer { page.stopLoading() }
+        let current = try await renewedProvider(page: page, accountID: accountID)
         guard current.publicProviderId == provider.publicProviderId else {
             throw ConnectWebError.wrongTeam
         }
         let cookies = await WKWebsiteDataStore(forIdentifier: accountID).httpCookieStore.allCookies()
         try Task.checkCancellation()
         try ConnectWebSessionKeychain.save(cookies, accountID: accountID)
+    }
+
+    // The page renews the session with redirects, so keep asking for a short while
+    private static func renewedProvider(page: WebPage, accountID: UUID) async throws -> ConnectWebProvider {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while true {
+            try await Task.sleep(for: .seconds(1))
+            do {
+                return try await currentProvider(page: page, accountID: accountID)
+            } catch ConnectWebError.signInRequired where ContinuousClock.now < deadline {
+                continue
+            }
+        }
     }
 
     private static func key(_ accountID: UUID) -> String {

@@ -16,5 +16,6 @@ struct HomeViewTabContent: View {
     HomeViewTabContent(selectedTab: .connect)
         .darkSchemePreferred()
         .environmentObject(ValueStore())
+        .environment(ConnectUsageVM())
         .modelContainer(PreviewModelContainer.inMemory)
 }
