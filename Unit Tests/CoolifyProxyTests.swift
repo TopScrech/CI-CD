@@ -44,6 +44,12 @@ struct CoolifyProxyTests {
         #expect(try JSONDecoder().decode(CoolifyProxyCredentials.self, from: data) == original)
     }
 
+    @Test func explainedRejectedProxyConnection() {
+        #expect(CoolifyProxyError.resolving(URLError(.networkConnectionLost)) is CoolifyProxyError)
+        #expect((CoolifyProxyError.resolving(URLError(.notConnectedToInternet)) as? URLError)?.code == .notConnectedToInternet)
+        #expect((CoolifyProxyError.resolving(URLError(.cancelled)) as? URLError)?.code == .cancelled)
+    }
+
     @Test func requiredPassword() {
         #expect(throws: CoolifyProxyError.self) {
             try CoolifyProxyCredentials(url: "https://proxy.example.com", username: "test-user").configuration()

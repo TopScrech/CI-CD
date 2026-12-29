@@ -15,6 +15,10 @@ enum CoolifyTransport {
         }
         let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
-        return try await session.data(for: request)
+        do {
+            return try await session.data(for: request)
+        } catch {
+            throw account.proxyEnabled ? CoolifyProxyError.resolving(error) : error
+        }
     }
 }

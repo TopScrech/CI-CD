@@ -15,6 +15,10 @@ struct GitHubRepositoryCache {
         defaults.set(try JSONEncoder().encode(repositories), forKey: key)
     }
     
+    func remove() {
+        defaults.removeObject(forKey: key)
+    }
+    
     private var key: String {
         "github.repositories.\(accountID).\(apiBaseURL).\(owner)"
     }

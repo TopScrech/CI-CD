@@ -41,6 +41,14 @@ final class GitHubRepoListVM {
             saveCache(for: account)
         } catch {
             guard !Task.isCancelled, latestRequestID == requestID, store.githubAccount == account else { return }
+            
+            // The cache only speeds up loading, so don't show it after a failure
+            repositories = []
+            
+            if let apiError = error as? GitHubAPIError, apiError.isUnauthorized {
+                cache(for: account).remove()
+            }
+            
             errorMessage = error.localizedDescription
             Logger().error("Error fetching GitHub repositories: \(error)")
         }

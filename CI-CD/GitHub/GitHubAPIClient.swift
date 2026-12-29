@@ -154,6 +154,11 @@ enum GitHubAPIError: LocalizedError {
     case invalidResponse
     case requestFailed(statusCode: Int, message: String?)
     
+    /// HTTP 403 is excluded because it can also mean a rate limit
+    var isUnauthorized: Bool {
+        if case .requestFailed(statusCode: 401, _) = self { true } else { false }
+    }
+    
     var errorDescription: String? {
         switch self {
         case .invalidBaseURL:

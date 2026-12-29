@@ -18490,6 +18490,77 @@
         }
       }
     },
+    "The proxy couldn’t connect to Coolify — check the proxy server or turn it off in account settings" : {
+      "comment" : "An error shown when the configured proxy can't reach the Coolify server",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذر على الوكيل الاتصال بـ Coolify — تحقق من خادم الوكيل أو أوقفه في إعدادات الحساب"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Proxy konnte keine Verbindung zu Coolify herstellen — prüfe den Proxyserver oder deaktiviere ihn in den Kontoeinstellungen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El proxy no pudo conectarse a Coolify — comprueba el servidor proxy o desactívalo en los ajustes de la cuenta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le proxy n’a pas pu se connecter à Coolify — vérifiez le serveur proxy ou désactivez-le dans les réglages du compte"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्रॉक्सी Coolify से कनेक्ट नहीं हो सका — प्रॉक्सी सर्वर जाँचें या इसे खाता सेटिंग में बंद करें"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il proxy non è riuscito a connettersi a Coolify — controlla il server proxy o disattivalo nelle impostazioni dell’account"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロキシがCoolifyに接続できませんでした — プロキシサーバーを確認するか、アカウント設定でオフにしてください"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De proxy kon geen verbinding maken met Coolify — controleer de proxyserver of schakel deze uit in de accountinstellingen"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прокси не смог подключиться к Coolify — проверьте прокси-сервер или отключите его в настройках аккаунта"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proxy, Coolify’a bağlanamadı — proxy sunucusunu kontrol edin veya hesap ayarlarından kapatın"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проксі не зміг підключитися до Coolify — перевірте проксі-сервер або вимкніть його в налаштуваннях облікового запису"
+          }
+        }
+      }
+    },
     "This could happen due to an error" : {
       "localizations" : {
         "ar" : {

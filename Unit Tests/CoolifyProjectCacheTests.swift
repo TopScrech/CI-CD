@@ -19,5 +19,8 @@ struct CoolifyProjectCacheTests {
 
         try cache.save([])
         #expect(restored.load() == [])
+
+        cache.remove()
+        #expect(restored.load() == nil)
     }
 }

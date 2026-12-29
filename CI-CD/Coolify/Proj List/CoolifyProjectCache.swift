@@ -14,6 +14,10 @@ struct CoolifyProjectCache {
         defaults.set(try JSONEncoder().encode(projects), forKey: key)
     }
 
+    func remove() {
+        defaults.removeObject(forKey: key)
+    }
+
     private var key: String {
         "coolify.projects.\(accountID).\(domain)"
     }

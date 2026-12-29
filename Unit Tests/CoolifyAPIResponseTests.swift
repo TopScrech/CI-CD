@@ -30,6 +30,12 @@ struct CoolifyAPIResponseTests {
         }
     }
 
+    @Test(arguments: [(401, true), (403, false), (500, false)])
+    func detectedRejectedKey(statusCode: Int, expected: Bool) {
+        let error = CoolifyAPIError.requestFailed(statusCode: statusCode, message: nil)
+        #expect(error.isUnauthorized == expected)
+    }
+
     @Test func handledNonJSONError() throws {
         let data = Data("<html>Bad gateway</html>".utf8)
 

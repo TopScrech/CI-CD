@@ -33,7 +33,7 @@ struct ProjectListErrorView: View {
 
 #Preview {
     List {
-        ProjectListErrorView(message: "The network connection was lost") {} openSettings: {}
+        ProjectListErrorView(message: "The proxy couldn’t connect to Coolify — check the proxy server or turn it off in account settings") {} openSettings: {}
     }
     .darkSchemePreferred()
 }

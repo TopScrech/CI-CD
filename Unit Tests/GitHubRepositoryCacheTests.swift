@@ -29,5 +29,8 @@ struct GitHubRepositoryCacheTests {
         
         try cache.save([])
         #expect(cache.load() == [])
+
+        cache.remove()
+        #expect(cache.load() == nil)
     }
 }

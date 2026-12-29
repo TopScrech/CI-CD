@@ -4,6 +4,11 @@ enum CoolifyAPIError: LocalizedError {
     case invalidResponse
     case requestFailed(statusCode: Int, message: String?)
 
+    /// HTTP 403 is excluded because it can also mean an IP allowlist rejection
+    var isUnauthorized: Bool {
+        if case .requestFailed(statusCode: 401, _) = self { true } else { false }
+    }
+    
     var errorDescription: String? {
         switch self {
         case .invalidResponse:
