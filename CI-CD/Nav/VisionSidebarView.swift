@@ -44,6 +44,5 @@ struct VisionSidebarView: View {
     VisionSidebarView()
         .darkSchemePreferred()
         .environmentObject(ValueStore())
-        .environment(ConnectUsageVM())
         .modelContainer(PreviewModelContainer.inMemory)
 }

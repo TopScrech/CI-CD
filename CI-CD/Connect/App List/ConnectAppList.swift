@@ -4,7 +4,6 @@ import ASC
 struct ConnectAppList: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var vm = AppListVM()
-    @Environment(ConnectUsageVM.self) private var usageVM
     @EnvironmentObject private var store: ValueStore
     
     @State private var sheetAuth = false
@@ -14,10 +13,6 @@ struct ConnectAppList: View {
 
         List {
             if store.connectDemoMode || store.connectAuthorized {
-                if #available(iOS 26, macOS 26, visionOS 26, *), !store.connectDemoMode {
-                    ConnectUsageSectionView()
-                }
-
                 Section {
                     ForEach(products) {
                         AppCard($0)
@@ -40,10 +35,8 @@ struct ConnectAppList: View {
         .scrollIndicators(.never)
         .task {
             fetch()
-            usageVM.refresh(account: store.connectAccount)
         }
         .refreshable {
-            usageVM.refresh(account: store.connectAccount)
             await Task { await loadProducts() }.value
         }
         .sheet($sheetAuth) {
@@ -73,5 +66,4 @@ struct ConnectAppList: View {
     ConnectAppList()
         .darkSchemePreferred()
         .environmentObject(ValueStore())
-        .environment(ConnectUsageVM())
 }
