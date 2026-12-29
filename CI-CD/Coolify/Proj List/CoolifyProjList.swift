@@ -11,18 +11,10 @@ struct CoolifyProjList: View {
         List {
             if store.coolifyDemoMode || store.coolifyAuthorized {
                 if let errorMessage = vm.errorMessage {
-                    ContentUnavailableView {
-                        Label("Couldn’t load projects", systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text(errorMessage)
-                    } actions: {
-                        Button("Retry", systemImage: "arrow.clockwise") {
-                            store.bumpRefreshToken(for: .coolify)
-                        }
-
-                        Button("Account settings", systemImage: "gear") {
-                            sheetAuth = true
-                        }
+                    ProjectListErrorView(message: errorMessage) {
+                        store.bumpRefreshToken(for: .coolify)
+                    } openSettings: {
+                        sheetAuth = true
                     }
                 }
 
