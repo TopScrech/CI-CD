@@ -124,6 +124,8 @@
             "Coolify/Proj List/Project Details/CoolifyProjectAppsCache.swift",
             "Coolify/Proxy/CoolifyProxyCredentials.swift",
             "Coolify/Proxy/CoolifyProxyError.swift",
+            "GitHub/Models/GitHubRepository.swift",
+            "GitHub/Repo List/GitHubRepositoryCache.swift",
             "Utils/CoolifyAPIEndpoint.swift",
           ],
         },
