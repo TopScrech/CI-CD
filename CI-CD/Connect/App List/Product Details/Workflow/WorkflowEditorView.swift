@@ -55,7 +55,6 @@ struct WorkflowEditorView: View {
                     .disabled(!vm.canSave)
                 }
             }
-            .preferredToolbarAxis(.verticalPreferred)
         }
         .alert(vm.errorTitle, isPresented: $vm.showError) {
             Button("OK", role: .cancel) {}
