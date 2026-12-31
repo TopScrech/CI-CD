@@ -10,7 +10,7 @@ struct CoolifyAPIEndpoint {
     }
     
     static func restart(_ appUUID: String, domain baseDomain: String) -> URL? {
-        URL(string: baseDomain + "/api/v1/applications/\(appUUID)/start")
+        URL(string: baseDomain + "/api/v1/applications/\(appUUID)/restart")
     }
     
     static func fetchDeployments(_ appUUID: String, domain baseDomain: String) -> URL? {
@@ -19,6 +19,10 @@ struct CoolifyAPIEndpoint {
     
     static func deployment(_ deploymentUUID: String, domain baseDomain: String) -> URL? {
         URL(string: baseDomain + "/api/v1/deployments/" + deploymentUUID)
+    }
+    
+    static func cancelDeployment(_ deploymentUUID: String, domain baseDomain: String) -> URL? {
+        deployment(deploymentUUID, domain: baseDomain)?.appending(path: "cancel")
     }
     
     static func proj(_ projUUID: String, domain baseDomain: String) -> URL? {

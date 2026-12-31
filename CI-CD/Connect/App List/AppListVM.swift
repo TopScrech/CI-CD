@@ -6,7 +6,9 @@ import ASC
 final class AppListVM {
     var products: [CiProduct] = []
     private(set) var availableAppIDs: Set<String>?
+    private(set) var errorMessage: String?
     private var fetchID = UUID()
+    private var productsAccount: ConnectAccountSnapshot?
     @ObservationIgnored private var appViewModels: [String: AppVM] = [:]
 
     func appViewModel(for productID: String) -> AppVM {
@@ -34,43 +36,71 @@ final class AppListVM {
         }
     }
     
-    func fetchProducts(store: ValueStore) async throws {
+    func fetchProducts(store: ValueStore) async {
         let requestID = UUID()
         fetchID = requestID
         availableAppIDs = nil
-        let accountID = store.connectAccount?.id
-        if let cachedProducts = UserDefaults().loadProducts() {
-            products = cachedProducts
+        let account = store.connectAccount
+        
+        if productsAccount != account {
+            products = []
+            errorMessage = nil
+            productsAccount = account
+            
+            if let account, account.isAuthorized, !account.demoMode {
+                products = ConnectProductCache(accountID: account.id).load() ?? []
+            }
         }
         
-        guard let provider = try await provider(store: store) else {
+        if store.connectDemoMode {
+            products = [CiProduct.preview]
+            errorMessage = nil
             return
         }
         
-        let request = APIEndpoint
-            .v1
-            .ciProducts
-            .get(parameters: .init(
-                fieldsApps: [.ciProduct],
-                include: [.bundleID, .app]
-            ))
+        guard let account, account.isAuthorized else {
+            products = []
+            errorMessage = nil
+            return
+        }
+        
+        let provider: APIProvider
         
         do {
+            guard let accountProvider = try await makeProvider(store: store) else { return }
+            provider = accountProvider
+            
+            let request = APIEndpoint
+                .v1
+                .ciProducts
+                .get(parameters: .init(
+                    fieldsApps: [.ciProduct],
+                    include: [.bundleID, .app]
+                ))
+            
             var fetchedProducts: [CiProduct] = []
             for try await page in provider.paged(request) {
                 fetchedProducts.append(contentsOf: page.data)
             }
-
-            guard fetchID == requestID, store.connectAccount?.id == accountID, !store.connectDemoMode else {
-                return
-            }
-
+            
+            try Task.checkCancellation()
+            guard fetchID == requestID, store.connectAccount == account else { return }
+            
             products = fetchedProducts
-            UserDefaults().saveProducts(products)
+            errorMessage = nil
+            saveCache(for: account)
         } catch {
+            guard !Task.isCancelled, fetchID == requestID, store.connectAccount == account else { return }
+            
+            if ConnectAPIError.isUnauthorized(error) {
+                ConnectProductCache(accountID: account.id).remove()
+            }
+            
+            errorMessage = ConnectAPIError.message(for: error)
             Logger().error("Failed to fetch products: \(error)")
+            return
         }
-
+        
         do {
             var appIDs: Set<String> = []
             let appsRequest = APIEndpoint.v1.apps.get(parameters: .init(fieldsApps: [.name], limit: 200))
@@ -78,14 +108,25 @@ final class AppListVM {
                 appIDs.formUnion(page.data.map(\.id))
             }
 
-            guard fetchID == requestID, store.connectAccount?.id == accountID, !store.connectDemoMode else {
-                return
-            }
+            try Task.checkCancellation()
+            guard fetchID == requestID, store.connectAccount == account else { return }
 
             // Only filter after every page succeeds; an incomplete list could hide active apps
             availableAppIDs = appIDs
         } catch {
             Logger().error("Failed to fetch available apps: \(error)")
+        }
+    }
+    
+    private func makeProvider(store: ValueStore) async throws -> APIProvider? {
+        try await provider(store: store)
+    }
+    
+    private func saveCache(for account: ConnectAccountSnapshot) {
+        do {
+            try ConnectProductCache(accountID: account.id).save(products)
+        } catch {
+            Logger().error("Failed to cache products: \(error)")
         }
     }
 }

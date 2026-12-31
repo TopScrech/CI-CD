@@ -3,6 +3,7 @@ import SwiftData
 
 struct CoolifyAuthView: View {
     @State private var proxySettings = CoolifyProxySettingsVM()
+    @State private var secretVM = AccountSecretVM()
     @EnvironmentObject private var store: ValueStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -59,11 +60,16 @@ struct CoolifyAuthView: View {
         .task(id: selectedAccount?.id) {
             if let account = selectedAccount {
                 proxySettings.load(account: account)
+                secretVM.load(account: account)
             }
         }
         .animation(.default, value: accounts.count)
         .onAppear {
             ensureAccountSelection()
+        }
+        .onDisappear {
+            secretVM.saveDraft()
+            store.refreshSelection(for: .coolify)
         }
         .onChange(of: accounts.map(\.id)) {
             ensureAccountSelection()
@@ -106,17 +112,26 @@ struct CoolifyAuthView: View {
     
     private func credentialsSection(_ account: ProviderAccount) -> some View {
         @Bindable var account = account
+        @Bindable var secretVM = secretVM
         
-        return Section("Credentials") {
+        return Section {
             TextField("https://coolify.example.com", text: $account.coolifyDomain)
                 .textContentType(.URL)
                 .keyboardType(.URL)
                 .autocorrectionDisabled()
                 .onChange(of: account.coolifyDomain, account.touch)
             
-            SecureField("API key", text: $account.coolifyAPIKey)
+            SecureField("API key", text: $secretVM.secret)
                 .autocorrectionDisabled()
-                .onChange(of: account.coolifyAPIKey, account.touch)
+
+            if let errorMessage = secretVM.errorMessage {
+                Text(errorMessage)
+                    .foregroundStyle(.red)
+            }
+        } header: {
+            Text("Credentials")
+        } footer: {
+            Text("Saved in iCloud Keychain")
         }
     }
     
@@ -149,7 +164,7 @@ struct CoolifyAuthView: View {
         let deletingSelected = accountsToDelete.contains { $0.id == store.coolifyAccount?.id }
         let selectedID = store.coolifyAccount?.id
         
-        accountsToDelete.forEach(modelContext.delete)
+        AccountDeletion.delete(accountsToDelete, from: modelContext)
         
         saveChanges(selecting: deletingSelected ? nil : selectedID)
     }
@@ -158,14 +173,14 @@ struct CoolifyAuthView: View {
         let deletingSelected = account.id == store.coolifyAccount?.id
         let selectedID = store.coolifyAccount?.id
         
-        modelContext.delete(account)
+        AccountDeletion.delete([account], from: modelContext)
         
         saveChanges(selecting: deletingSelected ? nil : selectedID)
     }
     
     private func save() async {
-        if let account = selectedAccount, !account.demoMode, !proxySettings.save(account: account) {
-            return
+        if let account = selectedAccount, !account.demoMode {
+            guard proxySettings.save(account: account), secretVM.save(account: account) else { return }
         }
         saveChanges()
         await onDismiss()

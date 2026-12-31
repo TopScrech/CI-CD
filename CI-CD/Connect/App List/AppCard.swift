@@ -37,6 +37,9 @@ struct AppCard: View {
         .animation(reduceMotion ? nil : .easeInOut, value: vm.latestBuild?.id)
         .appCardContextMenu($sheetVersions, product: product)
         .environment(vm)
+        .liveRefresh(while: vm.latestBuild?.isActive == true && !store.connectDemoMode, every: .seconds(30)) {
+            try? await vm.fetchBuilds(product.id, store: store)
+        }
         .task {
             load()
         }

@@ -14,6 +14,7 @@ struct CoolifyDeploymentCardStatus: View {
         case .queued: "Queued"
         case .running: "Running"
         case .canceled: "Canceled"
+        case .skipped: "Skipped"
         case .unknown: "Unknown"
         }
     }

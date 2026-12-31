@@ -5,6 +5,8 @@ import ScrechKit
 final class CoolifyAppDetailsVM {
     var isLoading = true
     var deployments: [CoolifyDeployment] = []
+    private(set) var deploymentsError: String?
+    let actionError = ActionErrorVM()
     private var deploymentsAccount: CoolifyAccountSnapshot?
     private var deploymentsAppUUID: String?
     private var latestDeploymentRequestID = UUID()
@@ -18,6 +20,10 @@ final class CoolifyAppDetailsVM {
     var newDescription = ""
     var newBuildPack = ""
     
+    var hasActiveDeployment: Bool {
+        deployments.contains { $0.status.isActive }
+    }
+    
     func resetLoading() {
         isLoading = deployments.isEmpty
     }
@@ -29,6 +35,7 @@ final class CoolifyAppDetailsVM {
 
         if deploymentsAccount != account || deploymentsAppUUID != appUUID {
             deployments = []
+            deploymentsError = nil
             deploymentsAccount = account
             deploymentsAppUUID = appUUID
             if let account, account.isAuthorized, !account.demoMode {
@@ -45,6 +52,7 @@ final class CoolifyAppDetailsVM {
 
         if store.coolifyDemoMode {
             deployments = Preview.coolifyDeployments
+            deploymentsError = nil
             return
         }
         
@@ -53,34 +61,46 @@ final class CoolifyAppDetailsVM {
             return
         }
         
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        
-        guard let url = CoolifyAPIEndpoint.fetchDeployments(appUUID, domain: account.domain) else {
-            return
-        }
-        
-        var request = URLRequest(url: url)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("Bearer \(account.apiKey)", forHTTPHeaderField: "Authorization")
-        
         do {
-            let (data, _) = try await CoolifyTransport.data(for: request, account: account)
-            
-            Logger().info("Deployments: \(prettyJSON(data) ?? "Invalid JSON")")
-            
-            let response = try decoder.decode(DeploymentResponse.self, from: data)
+            let response = try await CoolifyAPIClient(account: account).get(
+                DeploymentResponse.self,
+                from: CoolifyAPIEndpoint.fetchDeployments(appUUID, domain: account.domain)
+            )
             try Task.checkCancellation()
             guard latestDeploymentRequestID == requestID, store.coolifyAccount == account else { return }
             deployments = response.deployments
+            deploymentsError = nil
             do {
                 try CoolifyDeploymentCache(accountID: account.id, domain: account.domain, appUUID: appUUID).save(deployments)
             } catch {
                 Logger().error("Failed to cache Coolify deployments: \(error)")
             }
         } catch {
+            guard !Task.isCancelled, latestDeploymentRequestID == requestID, store.coolifyAccount == account else { return }
+            deploymentsError = error.localizedDescription
             Logger().error("Error fetching deployments: \(error)")
         }
+    }
+    
+    func cancelDeployment(_ deployment: CoolifyDeployment, appUUID: String, store: ValueStore) async {
+        if store.coolifyDemoMode {
+            if let index = deployments.firstIndex(where: { $0.id == deployment.id }) {
+                deployments[index].status = .canceled
+            }
+            return
+        }
+        
+        guard let account = store.coolifyAccount, account.isAuthorized, let uuid = deployment.uuid else { return }
+        
+        do {
+            try await CoolifyAPIClient(account: account).post(CoolifyAPIEndpoint.cancelDeployment(uuid, domain: account.domain))
+        } catch {
+            Logger().error("Error canceling deployment: \(error)")
+            actionError.present(String(localized: "Could not cancel deployment"), message: error.localizedDescription)
+        }
+        
+        // Also refresh after a failure because the deployment may have finished already
+        await fetchDeployments(appUUID, store: store)
     }
     
     func renameApp(_ app: CoolifyApp, store: ValueStore) async -> CoolifyApp? {

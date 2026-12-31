@@ -1,10 +1,15 @@
 import ScrechKit
 
 struct GitHubArtifactRow: View {
-    private let artifact: GitHubArtifact
+    @State private var vm = GitHubArtifactDownloadVM()
+    @EnvironmentObject private var store: ValueStore
     
-    init(_ artifact: GitHubArtifact) {
+    private let artifact: GitHubArtifact
+    private let repository: GitHubRepository
+    
+    init(_ artifact: GitHubArtifact, repository: GitHubRepository) {
         self.artifact = artifact
+        self.repository = repository
     }
     
     var body: some View {
@@ -19,6 +24,16 @@ struct GitHubArtifactRow: View {
                     Text("Expired")
                         .caption()
                         .secondary()
+                } else if vm.isDownloading {
+                    ProgressView()
+                } else if let fileURL = vm.fileURL {
+                    ShareLink(item: fileURL)
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                } else if !store.githubDemoMode {
+                    AsyncButton("Download", systemImage: "arrow.down.circle", action: download)
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
                 }
             }
             
@@ -29,20 +44,24 @@ struct GitHubArtifactRow: View {
                     Text(expiresAt, format: .dateTime)
                 }
             }
-        }
-        .contextMenu {
-            if let url = artifact.archiveDownloadURL {
-                Link(destination: url) {
-                    Label("Download", systemImage: "arrow.down.circle")
-                }
+            
+            if let errorMessage = vm.errorMessage {
+                Text(errorMessage)
+                    .footnote()
+                    .foregroundStyle(.red)
             }
         }
+    }
+    
+    private func download() async {
+        await vm.download(artifact, repository: repository, store: store)
     }
 }
 
 #Preview {
     List {
-        GitHubArtifactRow(GitHubPreview.artifact)
+        GitHubArtifactRow(GitHubPreview.artifact, repository: GitHubPreview.repository)
     }
     .darkSchemePreferred()
+    .environmentObject(ValueStore())
 }

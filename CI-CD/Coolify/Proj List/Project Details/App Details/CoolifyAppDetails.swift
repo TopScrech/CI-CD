@@ -2,7 +2,8 @@ import ScrechKit
 import OSLog
 
 struct CoolifyAppDetails: View {
-    @Environment(CoolifyAppVM.self) private var appVM
+    // Separate from the app card, so only the visible view presents alerts
+    @State private var appVM = CoolifyAppVM()
     @Environment(CoolifyAppDetailsVM.self) private var vm
     @EnvironmentObject private var store: ValueStore
     @Environment(\.openURL) private var openURL
@@ -79,7 +80,7 @@ struct CoolifyAppDetails: View {
             }
 
             Section("Deployments") {
-                CoolifyDeploymentList()
+                CoolifyDeploymentList(appUUID: app.uuid)
                     .environment(vm)
             }
         }
@@ -108,32 +109,19 @@ struct CoolifyAppDetails: View {
                     alertRename = true
                 }
                 
-                Section {
-                    AsyncButton("Deploy", systemImage: "play") {
-                        await appVM.deploy(app.uuid, force: false, store: store)
-                    }
-                    
-                    AsyncButton {
-                        await appVM.deploy(app.uuid, force: true, store: store)
-                    } label: {
-                        Text("Force deploy")
-                        Text("Without cache")
-                        Image(systemName: "play")
-                    }
+                CoolifyAppActionButtons(app: app) {
+                    await vm.fetchDeployments(app.uuid, store: store)
                 }
-                
-                Section {
-                    AsyncButton("Restart", systemImage: "arrow.trianglehead.2.clockwise.rotate.90") {
-                        await appVM.restart(app.uuid, store: store)
-                    }
-                    
-                    AsyncButton("Stop", systemImage: "stop") {
-                        await appVM.stop(app.uuid, store: store)
-                    }
-                }
+                .environment(appVM)
             } label: {
                 Image(systemName: "ellipsis")
             }
+        }
+        .coolifyAppActionAlerts(app)
+        .environment(appVM)
+        .actionErrorAlert(vm.actionError)
+        .liveRefresh(while: vm.hasActiveDeployment && !store.coolifyDemoMode, every: .seconds(10)) {
+            await vm.fetchDeployments(app.uuid, store: store)
         }
         .alert("Rename", isPresented: $alertRename) {
             TextField("New name", text: $vm.newName)
@@ -200,4 +188,5 @@ struct CoolifyAppDetails: View {
     )
     .darkSchemePreferred()
     .environment(CoolifyAppDetailsVM())
+    .environmentObject(ValueStore())
 }

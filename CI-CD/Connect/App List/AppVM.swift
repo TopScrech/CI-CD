@@ -29,6 +29,22 @@ final class AppVM {
         builds.max { ($0.attributes?.number ?? -1) < ($1.attributes?.number ?? -1) } ?? cachedLatestBuild
     }
 
+    private(set) var buildsError: String?
+    private(set) var workflowsError: String?
+    private(set) var loadMoreBuildsError: String?
+    private(set) var isLoadingMoreBuilds = false
+    private var nextBuildsURL: String?
+    private var loadedBuildPages = 1
+    private var latestBuildsRequestID = UUID()
+
+    var hasMoreBuilds: Bool {
+        nextBuildsURL != nil
+    }
+
+    var hasActiveBuild: Bool {
+        latestBuild?.isActive == true || builds.contains(where: \.isActive)
+    }
+
     var workflows: [CiWorkflow] = []
     var primaryRepos: [ScmRepository] = []
     var additionalRepos: [ScmRepository] = []
@@ -101,7 +117,9 @@ final class AppVM {
         
         do {
             workflows = try await provider.request(request).data
+            workflowsError = nil
         } catch {
+            workflowsError = ConnectAPIError.message(for: error)
             logger.error("Failed to fetch workflows: \(error)")
         }
     }
@@ -214,6 +232,28 @@ final class AppVM {
         }
     }
 
+    func setWorkflow(_ workflow: CiWorkflow, isEnabled: Bool, store: ValueStore) async throws {
+        if !store.connectDemoMode {
+            guard let provider = try await provider(store: store) else {
+                throw URLError(.userAuthenticationRequired)
+            }
+
+            _ = try await provider.request(
+                APIEndpoint.v1.ciWorkflows.id(workflow.id).patch(
+                    .init(data: .init(
+                        type: .ciWorkflows,
+                        id: workflow.id,
+                        attributes: .init(isEnabled: isEnabled)
+                    ))
+                )
+            )
+        }
+
+        if let index = workflows.firstIndex(where: { $0.id == workflow.id }) {
+            workflows[index].attributes?.isEnabled = isEnabled
+        }
+    }
+
     func deleteWorkflow(_ id: String, store: ValueStore) async throws {
         if !store.connectDemoMode {
             guard let provider = try await provider(store: store) else {
@@ -233,12 +273,20 @@ final class AppVM {
             cachedLatestBuild = nil
             betaStatesByBuildID = [:]
             builds = []
+            nextBuildsURL = nil
+            loadedBuildPages = 1
+            loadMoreBuildsError = nil
+            buildsError = nil
             return
         }
         guard latestBuildCache?.accountID != accountID || latestBuildCache?.productID != productID else { return }
 
         latestBuildCache = nil
         builds = []
+        nextBuildsURL = nil
+        loadedBuildPages = 1
+        loadMoreBuildsError = nil
+        buildsError = nil
         let cache = ProductLatestBuildCache(accountID: accountID, productID: productID)
         cachedLatestBuild = cache.load()
         betaStatesByBuildID = cache.loadBetaStates()
@@ -247,25 +295,41 @@ final class AppVM {
 
     func fetchBuilds(_ id: String, store: ValueStore) async throws {
         restoreLatestBuild(id, store: store)
-        guard let accountID = store.connectAccount?.id, !store.connectDemoMode,
-              let provider = try await provider(store: store) else { return }
+        guard let accountID = store.connectAccount?.id, !store.connectDemoMode else { return }
+        let requestID = UUID()
+        latestBuildsRequestID = requestID
 
-        let request = APIEndpoint.v1
-            .ciProducts
-            .id(id)
-            .buildRuns
-            .get(
-                parameters: .init(sort: [.minusnumber], include: [.workflow])
-            )
-        
         do {
-            let fetchedBuilds = try await provider.request(request).data
-            try Task.checkCancellation()
-            guard store.connectAccount?.id == accountID, !store.connectDemoMode,
-                  latestBuildCache?.productID == id else { return }
-            builds = fetchedBuilds.sorted {
-                ($0.attributes?.number ?? -1) < ($1.attributes?.number ?? -1)
+            guard let provider = try await provider(store: store) else { return }
+            var fetchedBuilds: [CiBuildRun] = []
+            var nextURL: String?
+            var pageCount = 0
+            let requestedPages = loadedBuildPages
+            // Older pages can also contain builds that are still running
+            for try await page in provider.paged(buildsRequest(id)) {
+                fetchedBuilds.append(contentsOf: page.data)
+                nextURL = page.links.next
+                pageCount += 1
+                if pageCount >= requestedPages { break }
             }
+            try Task.checkCancellation()
+            guard latestBuildsRequestID == requestID, store.connectAccount?.id == accountID, !store.connectDemoMode,
+                  latestBuildCache?.productID == id else { return }
+            // A build that was just started may be missing from the list at first
+            let newestNumber = fetchedBuilds.compactMap(\.attributes?.number).max() ?? -1
+            let startedBuilds = builds.reversed().filter { ($0.attributes?.number ?? -1) > newestNumber }
+            let merged = PageMerge(
+                refreshed: startedBuilds + fetchedBuilds,
+                // Every opened page was reloaded, unless another one is arriving
+                existing: isLoadingMoreBuilds || loadedBuildPages > requestedPages ? builds.reversed() : [],
+                hasMore: nextURL != nil
+            )
+            if !merged.keptOlderItems {
+                nextBuildsURL = nextURL
+                loadedBuildPages = max(pageCount, 1)
+            }
+            builds = sorted(merged.items)
+            buildsError = nil
 
             guard let build = latestBuild else { return }
             do {
@@ -309,7 +373,72 @@ final class AppVM {
         } catch is CancellationError {
             return
         } catch {
+            guard !Task.isCancelled, latestBuildsRequestID == requestID, store.connectAccount?.id == accountID else { return }
+            buildsError = ConnectAPIError.message(for: error)
             logger.error("Failed to fetch builds: \(error)")
+        }
+    }
+
+    func loadMoreBuilds(_ productID: String, store: ValueStore) async {
+        guard !isLoadingMoreBuilds, let nextURL = nextBuildsURL,
+              let accountID = store.connectAccount?.id, !store.connectDemoMode else { return }
+        isLoadingMoreBuilds = true
+        loadMoreBuildsError = nil
+        defer { isLoadingMoreBuilds = false }
+
+        do {
+            guard let provider = try await provider(store: store) else { return }
+            let currentPage = CiBuildRunsResponse(data: [], links: .init(this: nextURL, next: nextURL))
+            let page = try await provider.request(buildsRequest(productID), pageAfter: currentPage)
+            // A refresh may have restarted pagination in the meantime
+            guard store.connectAccount?.id == accountID, latestBuildCache?.productID == productID,
+                  nextBuildsURL == nextURL else { return }
+            nextBuildsURL = page?.links.next
+            loadedBuildPages += 1
+            if let page {
+                builds = sorted(PageMerge.appending(page.data, to: builds))
+            }
+        } catch {
+            guard store.connectAccount?.id == accountID else { return }
+            loadMoreBuildsError = ConnectAPIError.message(for: error)
+            logger.error("Failed to load more builds: \(error)")
+        }
+    }
+
+    /// Updates a single build, so its details stay current without reloading the list
+    func refreshBuild(_ id: String, store: ValueStore) async throws {
+        guard let accountID = store.connectAccount?.id, !store.connectDemoMode,
+              let provider = try await provider(store: store) else { return }
+
+        let build = try await provider.request(
+            APIEndpoint.v1.ciBuildRuns.id(id).get(parameters: .init(include: [.workflow]))
+        ).data
+        try Task.checkCancellation()
+        guard store.connectAccount?.id == accountID, !store.connectDemoMode else { return }
+        insertBuild(build)
+    }
+
+    func insertBuild(_ build: CiBuildRun) {
+        if let index = builds.firstIndex(where: { $0.id == build.id }) {
+            builds[index] = build
+        } else {
+            builds = sorted(builds + [build])
+        }
+    }
+
+    nonisolated private func buildsRequest(_ productID: String) -> Request<CiBuildRunsResponse> {
+        APIEndpoint.v1
+            .ciProducts
+            .id(productID)
+            .buildRuns
+            .get(
+                parameters: .init(sort: [.minusnumber], include: [.workflow])
+            )
+    }
+
+    private func sorted(_ builds: [CiBuildRun]) -> [CiBuildRun] {
+        builds.sorted {
+            ($0.attributes?.number ?? -1) < ($1.attributes?.number ?? -1)
         }
     }
     
@@ -319,7 +448,7 @@ final class AppVM {
         guard
             let provider = try await provider(store: store)
         else {
-            return
+            throw URLError(.userAuthenticationRequired)
         }
         
         let request = APIEndpoint
@@ -342,15 +471,10 @@ final class AppVM {
                 ))
             )
         
-        do {
-            let build = try await provider.request(request).data
-            try Task.checkCancellation()
-            guard store.connectAccount?.id == accountID, !store.connectDemoMode,
-                  latestBuildCache?.productID == productID else { return }
-            builds.append(build)
-        } catch {
-            logger.error("Failed to start build: \(error)")
-        }
+        let build = try await provider.request(request).data
+        guard store.connectAccount?.id == accountID, !store.connectDemoMode,
+              latestBuildCache?.productID == productID else { return }
+        insertBuild(build)
     }
     
     func restoreRepositories(_ productID: String, store: ValueStore) {

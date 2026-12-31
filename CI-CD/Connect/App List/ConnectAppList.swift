@@ -9,10 +9,21 @@ struct ConnectAppList: View {
     @State private var sheetAuth = false
     
     var body: some View {
-        let products = vm.visibleProducts(hidingRemovedApps: store.connectHideRemovedApps && !store.connectDemoMode)
+        // The cache only speeds up loading, so it is hidden after a failure, but open app screens still need it
+        let products = vm.errorMessage == nil
+            ? vm.visibleProducts(hidingRemovedApps: store.connectHideRemovedApps && !store.connectDemoMode)
+            : []
 
         List {
             if store.connectDemoMode || store.connectAuthorized {
+                if let errorMessage = vm.errorMessage {
+                    ProjectListErrorView(message: errorMessage) {
+                        store.bumpRefreshToken(for: .connect)
+                    } openSettings: {
+                        sheetAuth = true
+                    }
+                }
+                
                 Section {
                     ForEach(products) {
                         AppCard($0)
@@ -54,11 +65,7 @@ struct ConnectAppList: View {
     }
 
     private func loadProducts() async {
-        if store.connectDemoMode {
-            vm.products = [CiProduct.preview]
-        } else {
-            try? await vm.fetchProducts(store: store)
-        }
+        await vm.fetchProducts(store: store)
     }
 }
 

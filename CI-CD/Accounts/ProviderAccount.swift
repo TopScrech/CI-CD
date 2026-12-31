@@ -37,6 +37,7 @@ final class ProviderAccount {
     var providerRawValue = AccountProvider.connect.rawValue
     var name = ""
     var issuerID = ""
+    /// Secrets now live in `AccountSecretKeychain` — these fields only remain to migrate older data
     var privateKey = ""
     var privateKeyID = ""
     var coolifyDomain = "https://coolify.example.com"

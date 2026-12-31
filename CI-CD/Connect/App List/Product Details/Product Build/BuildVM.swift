@@ -5,6 +5,7 @@ import ASC
 @Observable
 final class BuildVM {
     private(set) var actions: [CiBuildAction] = []
+    private(set) var errorMessage: String?
 
     func duration(of build: CiBuildRun, now: Date) -> Duration? {
         guard let attributes = build.attributes, let start = attributes.startedDate else { return nil }
@@ -15,6 +16,7 @@ final class BuildVM {
 
     func reset() {
         actions = []
+        errorMessage = nil
     }
     
     func startRebuild(
@@ -22,9 +24,9 @@ final class BuildVM {
         in workflowId: String,
         clean: Bool = false,
         store: ValueStore
-    ) async throws {
+    ) async throws -> CiBuildRun {
         guard let provider = try await provider(store: store) else {
-            return
+            throw URLError(.userAuthenticationRequired)
         }
         
         let request = APIEndpoint
@@ -52,15 +54,26 @@ final class BuildVM {
                 ))
             )
         
+        let build = try await provider.request(request).data
+        Logger().info("Started build \(build.id)")
+        return build
+    }
+    
+    func refresh(_ buildID: String, productVM: AppVM, store: ValueStore) async {
+        guard !store.connectDemoMode else { return }
+        
         do {
-            let build = try await provider.request(request).data
-            Logger().info("Started build \(build.id)")
+            try await productVM.refreshBuild(buildID, store: store)
+            try await buildActions(buildID, store: store)
+            errorMessage = nil
         } catch {
-            Logger().error("Failed to start rebuild: \(error)")
+            guard !Task.isCancelled else { return }
+            errorMessage = ConnectAPIError.message(for: error)
+            Logger().error("Failed to refresh build: \(error)")
         }
     }
     
-    func buildActions(_ buildId: String, store: ValueStore) async throws {
+    private func buildActions(_ buildId: String, store: ValueStore) async throws {
         guard let provider = try await provider(store: store) else {
             return
         }
@@ -72,17 +85,13 @@ final class BuildVM {
             .actions
             .get()
         
-        do {
-            var fetchedActions: [CiBuildAction] = []
-            for try await page in provider.paged(request) {
-                fetchedActions.append(contentsOf: page.data)
-            }
-            try Task.checkCancellation()
-            actions = fetchedActions.sorted {
-                $0.attributes?.name ?? "" < $1.attributes?.name ?? ""
-            }
-        } catch {
-            Logger().error("Failed to fetch build actions: \(error)")
+        var fetchedActions: [CiBuildAction] = []
+        for try await page in provider.paged(request) {
+            fetchedActions.append(contentsOf: page.data)
+        }
+        try Task.checkCancellation()
+        actions = fetchedActions.sorted {
+            $0.attributes?.name ?? "" < $1.attributes?.name ?? ""
         }
     }
 }

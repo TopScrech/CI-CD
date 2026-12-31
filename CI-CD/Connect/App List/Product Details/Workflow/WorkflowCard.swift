@@ -8,8 +8,9 @@ struct WorkflowCard: View {
     
     @State private var renameVM = WorkflowRenameVM()
     @State private var isDeleting = false
-    @State private var showDeleteError = false
-    @State private var deleteError = ""
+    @State private var isConfirmingDelete = false
+    @State private var isUpdating = false
+    @State private var actionError = ActionErrorVM()
 
     private let workflow: CiWorkflow
     
@@ -52,8 +53,13 @@ struct WorkflowCard: View {
             }
         }
         .contextMenu {
-            AsyncButton("Start build", systemImage: "play", action: startBuild)
-            AsyncButton("Start clean build", systemImage: "play", action: startCleanBuild)
+            AsyncButton("Start build", systemImage: "play") {
+                await startBuild(clean: false)
+            }
+            
+            AsyncButton("Start clean build", systemImage: "play") {
+                await startBuild(clean: true)
+            }
 
             Divider()
 
@@ -62,8 +68,15 @@ struct WorkflowCard: View {
             }
             .disabled(isDeleting || renameVM.isSaving)
             
-            AsyncButton("Delete", systemImage: "trash", role: .destructive) {
-                await deleteWorkflow()
+            if let isEnabled = workflow.attributes?.isEnabled {
+                AsyncButton(isEnabled ? "Disable" : "Enable", systemImage: isEnabled ? "pause.circle" : "checkmark.circle") {
+                    await setEnabled(!isEnabled)
+                }
+                .disabled(isDeleting || isUpdating || renameVM.isSaving)
+            }
+            
+            Button("Delete", systemImage: "trash", role: .destructive) {
+                isConfirmingDelete = true
             }
             .disabled(isDeleting || renameVM.isSaving)
         }
@@ -85,11 +98,14 @@ struct WorkflowCard: View {
         } message: {
             Text(renameVM.errorMessage)
         }
-        .alert("Could not delete workflow", isPresented: $showDeleteError) {
-            Button("OK", role: .cancel) {}
+        .alert("Delete \(workflow.attributes?.name ?? "")?", isPresented: $isConfirmingDelete) {
+            Button("Cancel", role: .cancel) {}
+            
+            AsyncButton("Delete", role: .destructive, action: deleteWorkflow)
         } message: {
-            Text(deleteError)
+            Text("This deletes the workflow from Xcode Cloud and cannot be undone")
         }
+        .actionErrorAlert(actionError)
     }
     
     private func deleteWorkflow() async {
@@ -100,36 +116,36 @@ struct WorkflowCard: View {
         do {
             try await vm.deleteWorkflow(workflow.id, store: store)
         } catch {
-            deleteError = error.localizedDescription
-            showDeleteError = true
-        }
-    }
-
-    private func startBuild() async {
-        if store.connectDemoMode {
-            if let build = vm.builds.first {
-                vm.builds.append(build)
-            }
-        } else {
-            do {
-                try await vm.startBuild(workflow.id, store: store)
-            } catch {
-                Logger().error("Failed to start build: \(error)")
-            }
+            actionError.present(String(localized: "Could not delete workflow"), message: ConnectAPIError.message(for: error))
         }
     }
     
-    private func startCleanBuild() async {
+    private func setEnabled(_ isEnabled: Bool) async {
+        guard !isUpdating else { return }
+        isUpdating = true
+        defer { isUpdating = false }
+        
+        do {
+            try await vm.setWorkflow(workflow, isEnabled: isEnabled, store: store)
+        } catch {
+            Logger().error("Failed to update workflow: \(error)")
+            actionError.present(String(localized: "Could not update workflow"), message: ConnectAPIError.message(for: error))
+        }
+    }
+
+    private func startBuild(clean: Bool) async {
         if store.connectDemoMode {
             if let build = vm.builds.first {
                 vm.builds.append(build)
             }
-        } else {
-            do {
-                try await vm.startBuild(workflow.id, clean: true, store: store)
-            } catch {
-                Logger().error("Failed to start clean build: \(error)")
-            }
+            return
+        }
+        
+        do {
+            try await vm.startBuild(workflow.id, clean: clean, store: store)
+        } catch {
+            Logger().error("Failed to start build: \(error)")
+            actionError.present(String(localized: "Could not start build"), message: ConnectAPIError.message(for: error))
         }
     }
 }
@@ -140,4 +156,5 @@ struct WorkflowCard: View {
     }
     .darkSchemePreferred()
     .environmentObject(ValueStore())
+    .environment(AppVM())
 }

@@ -9,6 +9,7 @@ struct BuildCard: View {
     @EnvironmentObject private var store: ValueStore
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     
+    @State private var actionError = ActionErrorVM()
     private let build: CiBuildRun
     
     init(_ build: CiBuildRun) {
@@ -35,6 +36,7 @@ struct BuildCard: View {
         NavigationLink {
             BuildDetails(build)
                 .environment(vm)
+                .environment(productVM)
         } label: {
             HStack {
                 Capsule()
@@ -105,41 +107,34 @@ struct BuildCard: View {
         .contextMenu {
             if let workflow = build.relationships?.workflow?.data {
                 AsyncButton("Rebuild", systemImage: "hammer") {
-                    await rebuild(workflow.id)
+                    await rebuild(workflow.id, clean: false)
                 }
                 
                 AsyncButton("Rebuild clean", systemImage: "hammer") {
-                    await rebuildClean(workflow.id)
+                    await rebuild(workflow.id, clean: true)
                 }
             }
         }
+        .actionErrorAlert(actionError)
     }
     
-    private func rebuild(_ workflowId: String) async {
+    private func rebuild(_ workflowId: String, clean: Bool) async {
         if store.connectDemoMode {
             if let build = productVM.builds.first {
                 productVM.builds.append(build)
             }
-        } else {
-            do {
-                try await vm.startRebuild(of: build.id, in: workflowId, store: store)
-            } catch {
-                Logger().error("Failed to start rebuild: \(error)")
-            }
+            return
         }
-    }
-    
-    private func rebuildClean(_ workflowId: String) async {
-        if store.connectDemoMode {
-            if let build = productVM.builds.first {
-                productVM.builds.append(build)
-            }
-        } else {
-            do {
-                try await vm.startRebuild(of: build.id, in: workflowId, clean: true, store: store)
-            } catch {
-                Logger().error("Failed to start clean rebuild: \(error)")
-            }
+        
+        let accountID = store.connectAccount?.id
+        
+        do {
+            let newBuild = try await vm.startRebuild(of: build.id, in: workflowId, clean: clean, store: store)
+            guard store.connectAccount?.id == accountID else { return }
+            productVM.insertBuild(newBuild)
+        } catch {
+            Logger().error("Failed to start rebuild: \(error)")
+            actionError.present(String(localized: "Could not start build"), message: ConnectAPIError.message(for: error))
         }
     }
     
@@ -196,4 +191,5 @@ struct BuildCard: View {
     }
     .darkSchemePreferred()
     .environmentObject(ValueStore())
+    .environment(AppVM())
 }

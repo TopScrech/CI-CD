@@ -5,14 +5,32 @@ struct BuildDetails: View {
     @Environment(BuildVM.self) private var vm
     @EnvironmentObject private var store: ValueStore
     
-    private let build: CiBuildRun
+    @Environment(AppVM.self) private var productVM
+    
+    @State private var actionError = ActionErrorVM()
+    private let initialBuild: CiBuildRun
     
     init(_ build: CiBuildRun) {
-        self.build = build
+        initialBuild = build
+    }
+    
+    private var build: CiBuildRun {
+        productVM.builds.first { $0.id == initialBuild.id } ?? initialBuild
     }
     
     var body: some View {
         List {
+            if let errorMessage = vm.errorMessage {
+                Section {
+                    Text("Couldn’t load build")
+                        .headline()
+                    
+                    Text(errorMessage)
+                        .subheadline()
+                        .secondary()
+                }
+            }
+            
             BuildDetailsProgress(build)
             
             Section {
@@ -74,16 +92,11 @@ struct BuildDetails: View {
         .toolbar {
             BuildDetailsToolbar(build: build)
         }
+        .actionErrorAlert(actionError)
         .foregroundStyle(.foreground)
         .scrollIndicators(.never)
-        .refreshableTask {
-            guard !store.connectDemoMode else { return }
-
-            try? await vm.buildActions(build.id, store: store)
-        }
-        .task {
-            load()
-        }
+        .liveRefresh(while: build.isActive && !store.connectDemoMode, every: .seconds(10), action: refresh)
+        .refreshableTask(refresh)
         .onChange(of: store.connectAccount?.id) {
             vm.reset()
             load()
@@ -100,10 +113,12 @@ struct BuildDetails: View {
     
     private func load() {
         Task {
-            guard !store.connectDemoMode else { return }
-            
-            try? await vm.buildActions(build.id, store: store)
+            await refresh()
         }
+    }
+    
+    private func refresh() async {
+        await vm.refresh(initialBuild.id, productVM: productVM, store: store)
     }
 }
 
@@ -113,5 +128,6 @@ struct BuildDetails: View {
     }
     .darkSchemePreferred()
     .environment(BuildVM())
+    .environment(AppVM())
     .environmentObject(ValueStore())
 }

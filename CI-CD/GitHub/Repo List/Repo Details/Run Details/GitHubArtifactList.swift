@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct GitHubArtifactList: View {
+    let repository: GitHubRepository
     let artifacts: [GitHubArtifact]
     let errorMessage: String?
     
@@ -11,7 +12,7 @@ struct GitHubArtifactList: View {
             }
             
             ForEach(artifacts) {
-                GitHubArtifactRow($0)
+                GitHubArtifactRow($0, repository: repository)
             }
         }
         .overlay {
@@ -23,6 +24,7 @@ struct GitHubArtifactList: View {
 }
 
 #Preview {
-    GitHubArtifactList(artifacts: [GitHubPreview.artifact], errorMessage: nil)
+    GitHubArtifactList(repository: GitHubPreview.repository, artifacts: [GitHubPreview.artifact], errorMessage: nil)
         .darkSchemePreferred()
+        .environmentObject(ValueStore())
 }

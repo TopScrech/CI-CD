@@ -51,6 +51,9 @@ struct ActionCard: View {
         .task {
             load()
         }
+        .onChange(of: action.attributes?.completionStatus) {
+            load()
+        }
         .onChange(of: store.connectAccount?.id) {
             vm.reset()
             load()

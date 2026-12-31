@@ -15,6 +15,10 @@ struct GitHubWorkflowRun: Codable, Identifiable, Hashable {
     let runStartedAt: Date?
     let actor: GitHubActor?
     
+    var isActive: Bool {
+        status != nil && status != "completed"
+    }
+    
     enum CodingKeys: String, CodingKey {
         case id, name, status, conclusion, event, actor
         case displayTitle = "display_title"

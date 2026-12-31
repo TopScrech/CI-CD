@@ -49,11 +49,20 @@ struct GitHubRepoDetails: View {
                             }
                         }
                     }
+                    
+                    if vm.hasMoreRuns {
+                        LoadMoreButton(isLoading: vm.isLoadingMoreRuns, errorMessage: vm.loadMoreRunsError) {
+                            await vm.loadMoreRuns(repository: repository, store: store)
+                        }
+                    }
                 }
             }
         }
         .navigationTitle(repository.name)
         .animation(.default, value: vm.runs)
+        .liveRefresh(while: vm.hasActiveRun && !store.githubDemoMode, every: .seconds(15)) {
+            await vm.refreshRuns(repository: repository, store: store)
+        }
         .refreshableTask {
             refresh()
         }

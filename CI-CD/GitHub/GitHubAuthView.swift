@@ -2,6 +2,7 @@ import ScrechKit
 import SwiftData
 
 struct GitHubAuthView: View {
+    @State private var secretVM = AccountSecretVM()
     @EnvironmentObject private var store: ValueStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -54,9 +55,18 @@ struct GitHubAuthView: View {
             }
         }
         .ornamentDismissButton()
+        .task(id: selectedAccount?.id) {
+            if let account = selectedAccount {
+                secretVM.load(account: account)
+            }
+        }
         .animation(.default, value: accounts.count)
         .onAppear {
             ensureAccountSelection()
+        }
+        .onDisappear {
+            secretVM.saveDraft()
+            store.refreshSelection(for: .github)
         }
         .onChange(of: accounts.map(\.id)) {
             ensureAccountSelection()
@@ -99,6 +109,7 @@ struct GitHubAuthView: View {
     
     private func credentialsSection(_ account: ProviderAccount) -> some View {
         @Bindable var account = account
+        @Bindable var secretVM = secretVM
         
         return Section {
             TextField("https://api.github.com", text: $account.githubAPIBaseURL)
@@ -111,10 +122,14 @@ struct GitHubAuthView: View {
                 .autocorrectionDisabled()
                 .onChange(of: account.githubOwner, account.touch)
             
-            SecureField("Personal access token", text: $account.githubToken)
+            SecureField("Personal access token", text: $secretVM.secret)
                 .textContentType(.password)
                 .autocorrectionDisabled()
-                .onChange(of: account.githubToken, account.touch)
+
+            if let errorMessage = secretVM.errorMessage {
+                Text(errorMessage)
+                    .foregroundStyle(.red)
+            }
         } header: {
             Text("Credentials")
         } footer: {
@@ -151,7 +166,7 @@ struct GitHubAuthView: View {
         let deletingSelected = accountsToDelete.contains { $0.id == store.githubAccount?.id }
         let selectedID = store.githubAccount?.id
         
-        accountsToDelete.forEach(modelContext.delete)
+        AccountDeletion.delete(accountsToDelete, from: modelContext)
         
         saveChanges(selecting: deletingSelected ? nil : selectedID)
     }
@@ -160,12 +175,16 @@ struct GitHubAuthView: View {
         let deletingSelected = account.id == store.githubAccount?.id
         let selectedID = store.githubAccount?.id
         
-        modelContext.delete(account)
+        AccountDeletion.delete([account], from: modelContext)
         
         saveChanges(selecting: deletingSelected ? nil : selectedID)
     }
     
     private func save() async {
+        if let account = selectedAccount, !account.demoMode, !secretVM.save(account: account) {
+            return
+        }
+        
         saveChanges()
         await onDismiss()
         dismiss()

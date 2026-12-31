@@ -4,12 +4,16 @@ struct GitHubRunDetails: View {
     @State private var vm = GitHubRunDetailsVM()
     @EnvironmentObject private var store: ValueStore
     
-    private let run: GitHubWorkflowRun
+    private let initialRun: GitHubWorkflowRun
     private let repository: GitHubRepository
     
     init(_ run: GitHubWorkflowRun, repository: GitHubRepository) {
-        self.run = run
+        initialRun = run
         self.repository = repository
+    }
+    
+    private var run: GitHubWorkflowRun {
+        vm.run ?? initialRun
     }
     
     var body: some View {
@@ -19,10 +23,11 @@ struct GitHubRunDetails: View {
             }
             
             Tab("Artifacts", systemImage: "archivebox") {
-                GitHubArtifactList(artifacts: vm.artifacts, errorMessage: vm.errorMessage)
+                GitHubArtifactList(repository: repository, artifacts: vm.artifacts, errorMessage: vm.errorMessage)
             }
         }
         .navigationTitle(run.name ?? String(localized: "Run"))
+        .liveRefresh(while: run.isActive && !store.githubDemoMode, every: .seconds(10), action: refresh)
         .refreshableTask {
             await refresh()
         }

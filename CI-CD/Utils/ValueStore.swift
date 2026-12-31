@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import OSLog
 
 #if os(macOS)
 import Combine
@@ -72,6 +73,8 @@ final class ValueStore: ObservableObject {
         modelContext = context
         migrateLegacyCredentialsIfNeeded()
         migrateGlobalDemoModesIfNeeded()
+        migrateSecretsToKeychain()
+        ConnectProductCache.removeSharedCache(from: defaults)
         refreshSelections()
     }
     
@@ -85,7 +88,11 @@ final class ValueStore: ObservableObject {
         guard let modelContext else { return }
         
         let accounts = accounts(for: provider, in: modelContext)
+        // Older versions on other devices may still sync secrets through CloudKit
+        migrateSecretsToKeychain(accounts, in: modelContext)
         let selectedAccount = selectedAccount(from: accounts, provider: provider)
+        let previousID = selectedSnapshotID(for: provider)
+        let previousAccounts = (connectAccount, coolifyAccount, githubAccount)
         
         switch provider {
         case .connect:
@@ -99,6 +106,48 @@ final class ValueStore: ObservableObject {
         case .github:
             githubAccount = selectedAccount.map(GitHubAccountSnapshot.init)
             selectedGitHubAccountID = selectedAccount?.id
+        }
+        
+        // Credentials can change without Save, or arrive later from iCloud Keychain
+        if previousID != nil, previousID == selectedAccount?.id,
+           previousAccounts != (connectAccount, coolifyAccount, githubAccount) {
+            bumpRefreshToken(for: provider)
+        }
+    }
+    
+    private func selectedSnapshotID(for provider: AccountProvider) -> UUID? {
+        switch provider {
+        case .connect: connectAccount?.id
+        case .coolify: coolifyAccount?.id
+        case .github: githubAccount?.id
+        }
+    }
+    
+    private func migrateSecretsToKeychain() {
+        guard let modelContext else { return }
+        
+        for provider in AccountProvider.allCases {
+            migrateSecretsToKeychain(accounts(for: provider, in: modelContext), in: modelContext)
+        }
+        
+        // The first versions kept secrets in UserDefaults and copied them to accounts later
+        for (provider, key) in [(AccountProvider.connect, "private_key"), (.coolify, "coolify_api_key")]
+        where accountsMigratedV1 && defaults.object(forKey: key) != nil {
+            // Older versions could mark a failed migration as finished, leaving the only copy here
+            if accounts(for: provider, in: modelContext).contains(where: \.hasKeychainSecret) {
+                defaults.removeObject(forKey: key)
+            }
+        }
+    }
+    
+    private func migrateSecretsToKeychain(_ accounts: [ProviderAccount], in context: ModelContext) {
+        let migrated = accounts.filter { $0.migrateSecretToKeychain() }
+        guard !migrated.isEmpty else { return }
+        
+        do {
+            try context.save()
+        } catch {
+            Logger().error("Failed to save migrated accounts: \(error)")
         }
     }
     
@@ -210,7 +259,14 @@ final class ValueStore: ObservableObject {
             migratedCoolifyID = coolifyAccount.id
         }
         
-        try? modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            // Run again on the next launch, because the old copy is erased after this
+            Logger().error("Failed to migrate credentials: \(error)")
+            modelContext.rollback()
+            return
+        }
         
         if selectedConnectAccountID == nil, let migratedConnectID {
             selectedConnectAccountID = migratedConnectID
@@ -266,7 +322,7 @@ struct ConnectAccountSnapshot: Identifiable, Equatable {
         id = account.id
         name = account.name
         issuerID = account.issuerID
-        privateKey = account.privateKey
+        privateKey = account.loadSecretForSnapshot()
         privateKeyID = account.privateKeyID
         demoMode = account.demoMode
     }
@@ -288,7 +344,7 @@ struct CoolifyAccountSnapshot: Identifiable, Equatable {
         id = account.id
         name = account.name
         domain = account.coolifyDomain
-        apiKey = account.coolifyAPIKey
+        apiKey = account.loadSecretForSnapshot()
         proxyEnabled = account.coolifyProxyEnabled
         demoMode = account.demoMode
     }
@@ -310,7 +366,7 @@ struct GitHubAccountSnapshot: Identifiable, Equatable {
         id = account.id
         name = account.name
         apiBaseURL = account.githubAPIBaseURL
-        token = account.githubToken
+        token = account.loadSecretForSnapshot()
         owner = account.githubOwner
         demoMode = account.demoMode
     }
