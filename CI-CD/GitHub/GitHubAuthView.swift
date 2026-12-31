@@ -3,6 +3,8 @@ import SwiftData
 
 struct GitHubAuthView: View {
     @State private var secretVM = AccountSecretVM()
+    /// A new account that stays out of the model context until the user taps Save
+    @State private var newAccount: ProviderAccount?
     @EnvironmentObject private var store: ValueStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -16,12 +18,21 @@ struct GitHubAuthView: View {
     private let showsAccountPicker: Bool
     private let onDismiss: () async -> Void
     
-    init(showsAccountPicker: Bool = true, onDismiss: @escaping () async -> Void = {}) {
+    init(
+        showsAccountPicker: Bool = true,
+        addsAccount: Bool = false,
+        onDismiss: @escaping () async -> Void = {}
+    ) {
+        _newAccount = State(initialValue: addsAccount ? ProviderAccount(provider: .github) : nil)
         self.showsAccountPicker = showsAccountPicker
         self.onDismiss = onDismiss
     }
     
     private var selectedAccount: ProviderAccount? {
+        if let newAccount {
+            return newAccount
+        }
+        
         if let selectedID = store.githubAccount?.id,
            let match = accounts.first(where: { $0.id == selectedID }) {
             return match
@@ -40,7 +51,9 @@ struct GitHubAuthView: View {
                 AccountNameSection(account: account)
                 
                 AccountDemoSection(account: account) {
-                    saveChanges()
+                    if newAccount == nil {
+                        saveChanges()
+                    }
                 }
                 
                 if !account.demoMode {
@@ -54,7 +67,7 @@ struct GitHubAuthView: View {
                 ContentUnavailableView("No GitHub accounts", systemImage: "person.crop.circle.badge.plus")
             }
         }
-        .ornamentDismissButton()
+        .accountSheetCloseButton()
         .task(id: selectedAccount?.id) {
             if let account = selectedAccount {
                 secretVM.load(account: account)
@@ -78,9 +91,11 @@ struct GitHubAuthView: View {
         Section("Accounts") {
             if accounts.isEmpty {
                 Button("Add account", systemImage: "plus", action: addAccount)
+                    .disabled(newAccount != nil)
             } else {
                 ForEach(accounts) { account in
                     Button {
+                        newAccount = nil
                         store.selectAccount(account.id, provider: .github)
                     } label: {
                         HStack {
@@ -88,7 +103,7 @@ struct GitHubAuthView: View {
                             
                             Spacer()
                             
-                            if store.githubAccount?.id == account.id {
+                            if newAccount == nil, store.githubAccount?.id == account.id {
                                 Image(systemName: "checkmark")
                             }
                         }
@@ -103,6 +118,7 @@ struct GitHubAuthView: View {
                 .onDelete(perform: deleteAccounts)
                 
                 Button("Add account", systemImage: "plus", action: addAccount)
+                    .disabled(newAccount != nil)
             }
         }
     }
@@ -152,9 +168,7 @@ struct GitHubAuthView: View {
     }
     
     private func addAccount() {
-        let account = ProviderAccount(provider: .github)
-        modelContext.insert(account)
-        saveChanges(selecting: account.id)
+        newAccount = ProviderAccount(provider: .github)
     }
     
     private func deleteAccounts(at offsets: IndexSet) {
@@ -185,7 +199,15 @@ struct GitHubAuthView: View {
             return
         }
         
-        saveChanges()
+        if let newAccount {
+            modelContext.insert(newAccount)
+            saveChanges(selecting: newAccount.id)
+            store.lastTab = .github
+            self.newAccount = nil
+        } else {
+            saveChanges()
+        }
+        
         await onDismiss()
         dismiss()
     }

@@ -70,7 +70,7 @@ struct ActionCard: View {
                 
                 Text(action.id)
                 
-                Image(systemName: "hammer")
+                Image(systemName: "hammer.fill")
             }
         }
     }

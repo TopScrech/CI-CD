@@ -23,7 +23,7 @@ struct WorkflowActionCard: View {
                         Image(systemName: "archivebox")
                         
                     case .build:
-                        Image(systemName: "hammer")
+                        Image(systemName: "hammer.fill")
                         
                     case .test:
                         Image(systemName: "checkmark.seal")

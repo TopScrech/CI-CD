@@ -106,11 +106,11 @@ struct BuildCard: View {
         .padding(.leading, -8)
         .contextMenu {
             if let workflow = build.relationships?.workflow?.data {
-                AsyncButton("Rebuild", systemImage: "hammer") {
+                AsyncButton("Rebuild", systemImage: "hammer.fill") {
                     await rebuild(workflow.id, clean: false)
                 }
                 
-                AsyncButton("Rebuild clean", systemImage: "hammer") {
+                AsyncButton("Rebuild clean", systemImage: "hammer.fill") {
                     await rebuild(workflow.id, clean: true)
                 }
             }

@@ -14,11 +14,11 @@ struct BuildDetailsToolbar: ToolbarContent {
         if !store.connectDemoMode, let workflow = build.relationships?.workflow?.data {
             ToolbarItem(placement: .primaryAction) {
                 Menu("Build actions", systemImage: "ellipsis") {
-                    AsyncButton("Rebuild", systemImage: "hammer") {
+                    AsyncButton("Rebuild", systemImage: "hammer.fill") {
                         await rebuild(workflow.id, clean: false)
                     }
 
-                    AsyncButton("Rebuild clean", systemImage: "hammer") {
+                    AsyncButton("Rebuild clean", systemImage: "hammer.fill") {
                         await rebuild(workflow.id, clean: true)
                     }
                 }

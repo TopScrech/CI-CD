@@ -51,8 +51,10 @@ struct ConnectAppList: View {
             await Task { await loadProducts() }.value
         }
         .sheet($sheetAuth) {
-            ConnectAuthView {
-                fetch()
+            NavigationStack {
+                ConnectAuthView {
+                    fetch()
+                }
             }
         }
         .onChange(of: store.connectAccount?.id, fetch)

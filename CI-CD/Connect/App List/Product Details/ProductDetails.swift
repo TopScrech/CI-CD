@@ -72,7 +72,7 @@ struct ProductDetails: View {
             
             if vm.builds.isEmpty {
                 if vm.buildsError == nil {
-                    ContentUnavailableView("No builds found", systemImage: "hammer")
+                    ContentUnavailableView("No builds found", systemImage: "hammer.fill")
                 }
             } else {
                 Section {

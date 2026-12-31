@@ -39,7 +39,9 @@ struct CoolifyProjList: View {
             store.bumpRefreshToken(for: .coolify)
         }
         .sheet($sheetAuth) {
-            CoolifyAuthView()
+            NavigationStack {
+                CoolifyAuthView()
+            }
         }
     }
 }

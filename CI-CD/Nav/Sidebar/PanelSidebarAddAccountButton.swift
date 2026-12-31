@@ -1,24 +1,20 @@
 import ScrechKit
-import SwiftData
 
 struct PanelSidebarAddAccountButton: View {
-    @EnvironmentObject private var store: ValueStore
-    @Environment(\.modelContext) private var modelContext
-    
     @State private var managementDestination: AccountProvider?
     
     var body: some View {
         Menu {
             Button(AccountProvider.connect.title, image: .appStoreConnect) {
-                addAccount(.connect)
+                managementDestination = .connect
             }
             
             Button(AccountProvider.coolify.title, image: .coolify) {
-                addAccount(.coolify)
+                managementDestination = .coolify
             }
             
             Button(AccountProvider.github.title, image: .gitHub) {
-                addAccount(.github)
+                managementDestination = .github
             }
         } label: {
             HStack(spacing: 10) {
@@ -41,28 +37,19 @@ struct PanelSidebarAddAccountButton: View {
             switch $0 {
             case .connect:
                 NavigationStack {
-                    ConnectAuthView(showsAccountPicker: false)
+                    ConnectAuthView(showsAccountPicker: false, addsAccount: true)
                 }
                 
             case .coolify:
                 NavigationStack {
-                    CoolifyAuthView(showsAccountPicker: false)
+                    CoolifyAuthView(showsAccountPicker: false, addsAccount: true)
                 }
                 
             case .github:
                 NavigationStack {
-                    GitHubAuthView(showsAccountPicker: false)
+                    GitHubAuthView(showsAccountPicker: false, addsAccount: true)
                 }
             }
         }
-    }
-    
-    private func addAccount(_ provider: AccountProvider) {
-        let account = ProviderAccount(provider: provider)
-        modelContext.insert(account)
-        try? modelContext.save()
-        store.lastTab = provider.homeViewTab
-        store.selectAccount(account.id, provider: provider)
-        managementDestination = provider
     }
 }

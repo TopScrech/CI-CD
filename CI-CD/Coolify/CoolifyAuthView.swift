@@ -4,6 +4,8 @@ import SwiftData
 struct CoolifyAuthView: View {
     @State private var proxySettings = CoolifyProxySettingsVM()
     @State private var secretVM = AccountSecretVM()
+    /// A new account that stays out of the model context until the user taps Save
+    @State private var newAccount: ProviderAccount?
     @EnvironmentObject private var store: ValueStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -17,12 +19,21 @@ struct CoolifyAuthView: View {
     private let showsAccountPicker: Bool
     private let onDismiss: () async -> Void
     
-    init(showsAccountPicker: Bool = true, onDismiss: @escaping () async -> Void = {}) {
+    init(
+        showsAccountPicker: Bool = true,
+        addsAccount: Bool = false,
+        onDismiss: @escaping () async -> Void = {}
+    ) {
+        _newAccount = State(initialValue: addsAccount ? ProviderAccount(provider: .coolify) : nil)
         self.showsAccountPicker = showsAccountPicker
         self.onDismiss = onDismiss
     }
     
     private var selectedAccount: ProviderAccount? {
+        if let newAccount {
+            return newAccount
+        }
+        
         if let selectedID = store.coolifyAccount?.id,
            let match = accounts.first(where: { $0.id == selectedID }) {
             return match
@@ -40,7 +51,9 @@ struct CoolifyAuthView: View {
             if let account = selectedAccount {
                 AccountNameSection(account: account)
                 AccountDemoSection(account: account) {
-                    saveChanges()
+                    if newAccount == nil {
+                        saveChanges()
+                    }
                 }
                 
                 if !account.demoMode {
@@ -55,7 +68,7 @@ struct CoolifyAuthView: View {
                 ContentUnavailableView("No Coolify accounts", systemImage: "person.crop.circle.badge.plus")
             }
         }
-        .ornamentDismissButton()
+        .accountSheetCloseButton()
         .environment(proxySettings)
         .task(id: selectedAccount?.id) {
             if let account = selectedAccount {
@@ -81,9 +94,11 @@ struct CoolifyAuthView: View {
         Section("Accounts") {
             if accounts.isEmpty {
                 Button("Add account", systemImage: "plus", action: addAccount)
+                    .disabled(newAccount != nil)
             } else {
                 ForEach(accounts) { account in
                     Button {
+                        newAccount = nil
                         store.selectAccount(account.id, provider: .coolify)
                     } label: {
                         HStack {
@@ -91,7 +106,7 @@ struct CoolifyAuthView: View {
                             
                             Spacer()
                             
-                            if store.coolifyAccount?.id == account.id {
+                            if newAccount == nil, store.coolifyAccount?.id == account.id {
                                 Image(systemName: "checkmark")
                             }
                         }
@@ -106,6 +121,7 @@ struct CoolifyAuthView: View {
                 .onDelete(perform: deleteAccounts)
                 
                 Button("Add account", systemImage: "plus", action: addAccount)
+                    .disabled(newAccount != nil)
             }
         }
     }
@@ -150,9 +166,7 @@ struct CoolifyAuthView: View {
     }
     
     private func addAccount() {
-        let account = ProviderAccount(provider: .coolify)
-        modelContext.insert(account)
-        saveChanges(selecting: account.id)
+        newAccount = ProviderAccount(provider: .coolify)
     }
     
     private func deleteAccounts(at offsets: IndexSet) {
@@ -180,9 +194,26 @@ struct CoolifyAuthView: View {
     
     private func save() async {
         if let account = selectedAccount, !account.demoMode {
-            guard proxySettings.save(account: account), secretVM.save(account: account) else { return }
+            guard proxySettings.save(account: account) else { return }
+            
+            guard secretVM.save(account: account) else {
+                // The new account may never be saved, so do not leave its proxy credentials behind
+                if newAccount != nil {
+                    try? CoolifyProxyKeychain.delete(accountID: account.id)
+                }
+                return
+            }
         }
-        saveChanges()
+        
+        if let newAccount {
+            modelContext.insert(newAccount)
+            saveChanges(selecting: newAccount.id)
+            store.lastTab = .coolify
+            self.newAccount = nil
+        } else {
+            saveChanges()
+        }
+        
         await onDismiss()
         dismiss()
     }

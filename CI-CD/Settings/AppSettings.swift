@@ -42,7 +42,7 @@ struct AppSettings: View {
             NavigationLink {
                 DebugSettings()
             } label: {
-                Label("Debug", systemImage: "hammer")
+                Label("Debug", systemImage: "hammer.fill")
             }
         }
     }

@@ -42,8 +42,10 @@ struct GitHubRepoList: View {
             refreshRepositories()
         }
         .sheet($sheetAuth) {
-            GitHubAuthView {
-                refreshRepositories()
+            NavigationStack {
+                GitHubAuthView {
+                    refreshRepositories()
+                }
             }
         }
     }

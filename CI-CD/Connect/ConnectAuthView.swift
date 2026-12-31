@@ -5,6 +5,8 @@ import OSLog
 
 struct ConnectAuthView: View {
     @State private var secretVM = AccountSecretVM()
+    /// A new account that stays out of the model context until the user taps Save
+    @State private var newAccount: ProviderAccount?
     @EnvironmentObject private var store: ValueStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -18,7 +20,12 @@ struct ConnectAuthView: View {
     private let showsAccountPicker: Bool
     private let onDismiss: () async -> Void
     
-    init(showsAccountPicker: Bool = true, onDismiss: @escaping () async -> Void = {}) {
+    init(
+        showsAccountPicker: Bool = true,
+        addsAccount: Bool = false,
+        onDismiss: @escaping () async -> Void = {}
+    ) {
+        _newAccount = State(initialValue: addsAccount ? ProviderAccount(provider: .connect) : nil)
         self.showsAccountPicker = showsAccountPicker
         self.onDismiss = onDismiss
     }
@@ -26,6 +33,10 @@ struct ConnectAuthView: View {
     @State private var showPicker = false
     
     private var selectedAccount: ProviderAccount? {
+        if let newAccount {
+            return newAccount
+        }
+        
         if let selectedID = store.connectAccount?.id,
            let match = accounts.first(where: { $0.id == selectedID }) {
             return match
@@ -44,7 +55,9 @@ struct ConnectAuthView: View {
                 AccountNameSection(account: account)
                 
                 AccountDemoSection(account: account) {
-                    saveChanges()
+                    if newAccount == nil {
+                        saveChanges()
+                    }
                 }
                 
                 if !account.demoMode {
@@ -58,7 +71,7 @@ struct ConnectAuthView: View {
                 ContentUnavailableView("No Connect accounts", systemImage: "person.crop.circle.badge.plus")
             }
         }
-        .ornamentDismissButton()
+        .accountSheetCloseButton()
         .task(id: selectedAccount?.id) {
             if let account = selectedAccount {
                 secretVM.load(account: account)
@@ -95,9 +108,11 @@ struct ConnectAuthView: View {
         Section("Accounts") {
             if accounts.isEmpty {
                 Button("Add account", systemImage: "plus", action: addAccount)
+                    .disabled(newAccount != nil)
             } else {
                 ForEach(accounts) { account in
                     Button {
+                        newAccount = nil
                         store.selectAccount(account.id, provider: .connect)
                     } label: {
                         HStack {
@@ -105,7 +120,7 @@ struct ConnectAuthView: View {
                             
                             Spacer()
                             
-                            if store.connectAccount?.id == account.id {
+                            if newAccount == nil, store.connectAccount?.id == account.id {
                                 Image(systemName: "checkmark")
                             }
                         }
@@ -120,6 +135,7 @@ struct ConnectAuthView: View {
                 .onDelete(perform: deleteAccounts)
                 
                 Button("Add account", systemImage: "plus", action: addAccount)
+                    .disabled(newAccount != nil)
             }
         }
     }
@@ -181,9 +197,7 @@ struct ConnectAuthView: View {
     }
     
     private func addAccount() {
-        let account = ProviderAccount(provider: .connect)
-        modelContext.insert(account)
-        saveChanges(selecting: account.id)
+        newAccount = ProviderAccount(provider: .connect)
     }
     
     private func deleteAccounts(at offsets: IndexSet) {
@@ -214,7 +228,15 @@ struct ConnectAuthView: View {
             return
         }
         
-        saveChanges()
+        if let newAccount {
+            modelContext.insert(newAccount)
+            saveChanges(selecting: newAccount.id)
+            store.lastTab = .connect
+            self.newAccount = nil
+        } else {
+            saveChanges()
+        }
+        
         await onDismiss()
         dismiss()
     }
@@ -264,6 +286,11 @@ struct ConnectAuthView: View {
         let keyId = url.lastPathComponent
             .replacing("AuthKey_", with: "")
             .replacing(".p8", with: "")
+        
+        guard newAccount == nil else {
+            account.privateKeyID = keyId
+            return
+        }
         
         guard secretVM.save(account: account) else { return }
         account.privateKeyID = keyId
