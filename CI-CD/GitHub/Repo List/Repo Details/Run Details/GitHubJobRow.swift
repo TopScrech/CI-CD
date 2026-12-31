@@ -36,11 +36,7 @@ struct GitHubJobRow: View {
     }
     
     private var statusText: String {
-        if let conclusion = job.conclusion {
-            return conclusion
-        }
-        
-        return job.status
+        GitHubStatusTitle.run(job.conclusion ?? job.status)
     }
 }
 

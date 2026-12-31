@@ -19,10 +19,10 @@ struct CoolifyApp: Identifiable, Codable {
     var environmentName: String?
     
     var gitRepoURL: URL? {
-        if let gitRepository {
-            URL(string: "https://github.com/" + gitRepository)
-        } else {
-            nil
+        guard let gitRepository, !gitRepository.isEmpty else {
+            return nil
         }
+        
+        return GitRepositoryURL.webURL(for: gitRepository)
     }
 }

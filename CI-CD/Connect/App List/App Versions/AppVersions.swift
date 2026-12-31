@@ -1,5 +1,5 @@
 import SwiftUI
-import AppStoreConnect_Swift_SDK
+import ASC
 
 struct AppVersions: View {
     @Environment(AppVM.self) private var vm
@@ -23,9 +23,6 @@ struct AppVersions: View {
         .navSubtitle(name ?? "")
         .scrollIndicators(.never)
         .refreshableTask {
-            await load()
-        }
-        .task {
             await load()
         }
         .onChange(of: store.connectAccount?.id) {

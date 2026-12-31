@@ -1,22 +1,22 @@
 {
-  "originHash" : "3f33520871387221af0af3dbad3446f2cbd5bbd1ce4a861a28f2005bb7e4bf3f",
+  "originHash" : "d56c8bd0e6d0b28d6e274e65b4b2d2c9ecd7d67b7ad53bc833916ef276313bd1",
   "pins" : [
     {
       "identity" : "appearance",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/TopScrech/Appearance",
       "state" : {
-        "revision" : "2cc3ca0e6d948cac08a97447fc588694616b9ef2",
-        "version" : "1.0.3"
+        "revision" : "e6a57bce13cb3b98f443d5228c5cfb773e9efb64",
+        "version" : "1.0.4"
       }
     },
     {
-      "identity" : "appstoreconnect-swift-sdk",
+      "identity" : "asc",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/AvdLee/appstoreconnect-swift-sdk",
+      "location" : "https://github.com/TopScrech/ASC",
       "state" : {
-        "revision" : "f84d9a552a5ec63d0f86f71f370a66ea588fd1c2",
-        "version" : "4.5.1"
+        "revision" : "11fd0e9a9e933e68161403a2722a3cff2b970bed",
+        "version" : "1.1.2"
       }
     },
     {
@@ -24,17 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/onevcat/Kingfisher",
       "state" : {
-        "revision" : "8648fe649c5d62be38721110f835821906e9242a",
-        "version" : "8.13.0"
-      }
-    },
-    {
-      "identity" : "mailcover",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/TopScrech/MailCover",
-      "state" : {
-        "revision" : "3c4d0451afd466da6919c4c08b7bc93c1045f124",
-        "version" : "1.1.2"
+        "revision" : "22b0aabc12d1723f1b67a9c82382c0e54fd616a9",
+        "version" : "8.18.0"
       }
     },
     {
@@ -51,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/TopScrech/ScrechKit",
       "state" : {
-        "revision" : "6b8afa5cc32215c6a7832ab3afec9402cf4ad51c",
-        "version" : "1.0.14"
+        "revision" : "c8933a94b1b0cff9eec98d0a558a389eef269f69",
+        "version" : "1.0.18"
       }
     },
     {
@@ -60,17 +51,35 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-asn1.git",
       "state" : {
-        "revision" : "3b6410f7dee09eb33cdd26260c5fd47fda19b0e2",
-        "version" : "1.7.3"
+        "revision" : "298eca20ac3bff311aea140d21ee221f1cc04460",
+        "version" : "1.8.1"
       }
     },
     {
       "identity" : "swift-crypto",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/apple/swift-crypto.git",
+      "location" : "https://github.com/apple/swift-crypto",
       "state" : {
-        "revision" : "95ba0316a9b733e92bb6b071255ff46263bbe7dc",
-        "version" : "3.15.1"
+        "revision" : "df01f95c89b1e93435419ed15ffd51c9d98293db",
+        "version" : "5.4.0"
+      }
+    },
+    {
+      "identity" : "swift-update",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/TopScrech/swift-update.git",
+      "state" : {
+        "revision" : "1eb021069ba08719bb8f2cb068418c7fa2d18b4b",
+        "version" : "1.1.3"
+      }
+    },
+    {
+      "identity" : "swiftlintplugins",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/SimplyDanny/SwiftLintPlugins",
+      "state" : {
+        "revision" : "ef7d692fc6706e8f5628e26bcafaefa445c58a97",
+        "version" : "0.65.1"
       }
     },
     {

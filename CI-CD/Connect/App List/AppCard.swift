@@ -1,8 +1,9 @@
 import ScrechKit
-@preconcurrency import AppStoreConnect_Swift_SDK
+import ASC
 
 struct AppCard: View {
-    @State private var vm = AppVM()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppVM.self) private var vm
     @EnvironmentObject private var store: ValueStore
     
     private let product: CiProduct
@@ -14,10 +15,7 @@ struct AppCard: View {
     @State private var sheetVersions = false
     
     var body: some View {
-        NavigationLink {
-            ProductDetails(product)
-                .environment(vm)
-        } label: {
+        NavigationLink(value: ProductRoute(id: product.id)) {
             HStack {
                 AppCardImage(product)
                 
@@ -26,28 +24,25 @@ struct AppCard: View {
                         Text(name)
                             .title3()
                     }
-#if DEBUG
-                    if let bundleId = product.relationships?.bundleID?.data?.id {
-                        Text(bundleId)
-                            .secondary()
-                            .footnote()
+
+                    if let build = vm.latestBuild {
+                        AppLatestBuildView(build: build, betaStates: vm.latestBuildBetaStates)
+                            .transition(.opacity)
                     }
-#endif
                 }
                 
                 Spacer()
-                
-                VStack(alignment: .trailing, spacing: 0) {
-                    ForEach(vm.workflows) {
-                        Text($0.attributes?.name ?? "")
-                            .secondary()
-                            .footnote()
-                    }
-                }
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut, value: vm.latestBuild?.id)
         .appCardContextMenu($sheetVersions, product: product)
         .environment(vm)
+        .liveRefresh(while: vm.latestBuild?.isActive == true && !store.connectDemoMode, every: .seconds(30)) {
+            try? await vm.fetchBuilds(product.id, store: store)
+        }
+        .task {
+            load()
+        }
         .sheet($sheetVersions) {
             NavigationView {
                 if let appId = product.relationships?.app?.data?.id {
@@ -58,24 +53,28 @@ struct AppCard: View {
                 }
             }
         }
-        .task {
-            load()
-        }
         .onChange(of: store.connectAccount?.id, load)
         .onChange(of: store.connectDemoMode, load)
         .onChange(of: store.connectRefreshToken, load)
     }
     
     private func load() {
+        let productID = product.id
+        let appID = product.relationships?.app?.data?.id
+
+        vm.restoreLatestBuild(productID, store: store)
+        vm.restoreRepositories(productID, store: store)
+
         Task {
             if store.connectDemoMode {
                 vm.workflows = [CiWorkflow.preview]
+                vm.builds = [CiBuildRun.preview]
             } else {
-                async let workflows: () = vm.fetchWorkflows(product.id, store: store)
-                async let builds: () = vm.fetchBuilds(product.id, store: store)
-                async let primaryRepos: () = vm.primaryRepositories(product.id, store: store)
-                async let additionalRepos: () = vm.additionalRepositories(product.id, store: store)
-                async let versions: () = vm.getVersions(product.relationships?.app?.data?.id, store: store)
+                async let workflows: () = vm.fetchWorkflows(productID, store: store)
+                async let builds: () = vm.fetchBuilds(productID, store: store)
+                async let primaryRepos: () = vm.primaryRepositories(productID, store: store)
+                async let additionalRepos: () = vm.additionalRepositories(productID, store: store)
+                async let versions: () = vm.getVersions(appID, store: store)
                 
                 _ = try? await (workflows, builds, additionalRepos, primaryRepos, versions)
             }
@@ -87,4 +86,5 @@ struct AppCard: View {
     AppCard(CiProduct.preview)
         .darkSchemePreferred()
         .environmentObject(ValueStore())
+        .environment(AppVM())
 }

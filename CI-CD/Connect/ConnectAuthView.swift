@@ -4,6 +4,9 @@ import UniformTypeIdentifiers
 import OSLog
 
 struct ConnectAuthView: View {
+    @State private var secretVM = AccountSecretVM()
+    /// A new account that stays out of the model context until the user taps Save
+    @State private var newAccount: ProviderAccount?
     @EnvironmentObject private var store: ValueStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -17,7 +20,12 @@ struct ConnectAuthView: View {
     private let showsAccountPicker: Bool
     private let onDismiss: () async -> Void
     
-    init(showsAccountPicker: Bool = true, onDismiss: @escaping () async -> Void = {}) {
+    init(
+        showsAccountPicker: Bool = true,
+        addsAccount: Bool = false,
+        onDismiss: @escaping () async -> Void = {}
+    ) {
+        _newAccount = State(initialValue: addsAccount ? ProviderAccount(provider: .connect) : nil)
         self.showsAccountPicker = showsAccountPicker
         self.onDismiss = onDismiss
     }
@@ -25,6 +33,10 @@ struct ConnectAuthView: View {
     @State private var showPicker = false
     
     private var selectedAccount: ProviderAccount? {
+        if let newAccount {
+            return newAccount
+        }
+        
         if let selectedID = store.connectAccount?.id,
            let match = accounts.first(where: { $0.id == selectedID }) {
             return match
@@ -43,7 +55,9 @@ struct ConnectAuthView: View {
                 AccountNameSection(account: account)
                 
                 AccountDemoSection(account: account) {
-                    saveChanges()
+                    if newAccount == nil {
+                        saveChanges()
+                    }
                 }
                 
                 if !account.demoMode {
@@ -57,10 +71,19 @@ struct ConnectAuthView: View {
                 ContentUnavailableView("No Connect accounts", systemImage: "person.crop.circle.badge.plus")
             }
         }
-        .ornamentDismissButton()
+        .accountSheetCloseButton()
+        .task(id: selectedAccount?.id) {
+            if let account = selectedAccount {
+                secretVM.load(account: account)
+            }
+        }
         .animation(.default, value: accounts.count)
         .onAppear {
             ensureAccountSelection()
+        }
+        .onDisappear {
+            secretVM.saveDraft()
+            store.refreshSelection(for: .connect)
         }
         .onChange(of: accounts.map(\.id)) {
             ensureAccountSelection()
@@ -85,9 +108,11 @@ struct ConnectAuthView: View {
         Section("Accounts") {
             if accounts.isEmpty {
                 Button("Add account", systemImage: "plus", action: addAccount)
+                    .disabled(newAccount != nil)
             } else {
                 ForEach(accounts) { account in
                     Button {
+                        newAccount = nil
                         store.selectAccount(account.id, provider: .connect)
                     } label: {
                         HStack {
@@ -95,7 +120,7 @@ struct ConnectAuthView: View {
                             
                             Spacer()
                             
-                            if store.connectAccount?.id == account.id {
+                            if newAccount == nil, store.connectAccount?.id == account.id {
                                 Image(systemName: "checkmark")
                             }
                         }
@@ -110,6 +135,7 @@ struct ConnectAuthView: View {
                 .onDelete(perform: deleteAccounts)
                 
                 Button("Add account", systemImage: "plus", action: addAccount)
+                    .disabled(newAccount != nil)
             }
         }
     }
@@ -117,6 +143,7 @@ struct ConnectAuthView: View {
     @ViewBuilder
     private func credentialsSection(_ account: ProviderAccount) -> some View {
         @Bindable var account = account
+        @Bindable var secretVM = secretVM
         
         Section {
             HStack {
@@ -128,9 +155,8 @@ struct ConnectAuthView: View {
 #endif
             }
             
-            PlaceholderTextEditor("Private key", text: $account.privateKey)
+            PlaceholderTextEditor(String(localized: "Private key"), text: $secretVM.secret)
                 .autocorrectionDisabled()
-                .onChange(of: account.privateKey, account.touch)
 #if !os(macOS)
                 .textInputAutocapitalization(.none)
 #endif
@@ -144,6 +170,11 @@ struct ConnectAuthView: View {
                 showPicker = true
             }
             .foregroundStyle(.foreground)
+
+            if let errorMessage = secretVM.errorMessage {
+                Text(errorMessage)
+                    .foregroundStyle(.red)
+            }
         } header: {
             Text("Credentials")
         } footer: {
@@ -166,9 +197,7 @@ struct ConnectAuthView: View {
     }
     
     private func addAccount() {
-        let account = ProviderAccount(provider: .connect)
-        modelContext.insert(account)
-        saveChanges(selecting: account.id)
+        newAccount = ProviderAccount(provider: .connect)
     }
     
     private func deleteAccounts(at offsets: IndexSet) {
@@ -180,7 +209,7 @@ struct ConnectAuthView: View {
         let deletingSelected = accountsToDelete.contains { $0.id == store.connectAccount?.id }
         let selectedID = store.connectAccount?.id
         
-        accountsToDelete.forEach(modelContext.delete)
+        AccountDeletion.delete(accountsToDelete, from: modelContext)
         
         saveChanges(selecting: deletingSelected ? nil : selectedID)
     }
@@ -189,13 +218,25 @@ struct ConnectAuthView: View {
         let deletingSelected = account.id == store.connectAccount?.id
         let selectedID = store.connectAccount?.id
         
-        modelContext.delete(account)
+        AccountDeletion.delete([account], from: modelContext)
         
         saveChanges(selecting: deletingSelected ? nil : selectedID)
     }
     
     private func save() async {
-        saveChanges()
+        if let account = selectedAccount, !account.demoMode, !secretVM.save(account: account) {
+            return
+        }
+        
+        if let newAccount {
+            modelContext.insert(newAccount)
+            saveChanges(selecting: newAccount.id)
+            store.lastTab = .connect
+            self.newAccount = nil
+        } else {
+            saveChanges()
+        }
+        
         await onDismiss()
         dismiss()
     }
@@ -234,19 +275,29 @@ struct ConnectAuthView: View {
             return
         }
         
-        if let privateKey = readP8File(url) {
-            account.privateKey = privateKey
+        do {
+            secretVM.secret = try readP8File(url)
+        } catch {
+            Logger().error("Failed to read private key file: \(error)")
+            secretVM.present(error)
+            return
         }
         
         let keyId = url.lastPathComponent
             .replacing("AuthKey_", with: "")
             .replacing(".p8", with: "")
         
+        guard newAccount == nil else {
+            account.privateKeyID = keyId
+            return
+        }
+        
+        guard secretVM.save(account: account) else { return }
         account.privateKeyID = keyId
         saveChanges()
     }
     
-    private func readP8File(_ url: URL) -> String? {
+    private func readP8File(_ url: URL) throws -> String {
         let access = url.startAccessingSecurityScopedResource()
         
         defer {
@@ -255,22 +306,14 @@ struct ConnectAuthView: View {
             }
         }
         
-        do {
-            let contents = try String(contentsOf: url, encoding: .utf8)
-            
-            let lines = contents
-                .components(separatedBy: .newlines)
-                .filter { line in
-                    !line.trimmingCharacters(in: .whitespaces).isEmpty &&
-                    line != "-----BEGIN PRIVATE KEY-----" &&
-                    line != "-----END PRIVATE KEY-----"
-                }
-            
-            return lines.joined()
-        } catch {
-            Logger().error("Failed to read file: \(error)")
-            return nil
-        }
+        return try String(contentsOf: url, encoding: .utf8)
+            .components(separatedBy: .newlines)
+            .filter { line in
+                !line.trimmingCharacters(in: .whitespaces).isEmpty &&
+                line != "-----BEGIN PRIVATE KEY-----" &&
+                line != "-----END PRIVATE KEY-----"
+            }
+            .joined()
     }
 }
 

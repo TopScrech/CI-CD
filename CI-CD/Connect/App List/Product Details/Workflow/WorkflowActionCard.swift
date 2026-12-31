@@ -1,5 +1,5 @@
 import SwiftUI
-import AppStoreConnect_Swift_SDK
+import ASC
 
 struct WorkflowActionCard: View {
     private let action: CiAction
@@ -23,7 +23,7 @@ struct WorkflowActionCard: View {
                         Image(systemName: "archivebox")
                         
                     case .build:
-                        Image(systemName: "hammer")
+                        Image(systemName: "hammer.fill")
                         
                     case .test:
                         Image(systemName: "checkmark.seal")
@@ -46,10 +46,3 @@ struct WorkflowActionCard: View {
         .footnote()
     }
 }
-
-//#Preview {
-//    List {
-//        WorkflowActionCard(CiAction.preview)
-//    }
-//    .darkSchemePreferred()
-//}

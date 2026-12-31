@@ -15,7 +15,6 @@ struct CoolifyAppCard: View {
     var body: some View {
         NavigationLink {
             CoolifyAppDetails(app)
-                .environment(vm)
                 .environment(appDetailsVM)
         } label: {
             VStack(alignment: .leading) {
@@ -32,42 +31,16 @@ struct CoolifyAppCard: View {
             appDetailsVM.newName = app.name
         }
         .contextMenu {
-            Section {
-                AsyncButton("Deploy", systemImage: "play") {
-                    await vm.deploy(app.uuid, force: false, store: store)
-                }
-                
-                AsyncButton {
-                    await vm.deploy(app.uuid, force: true, store: store)
-                } label: {
-                    Text("Force deploy")
-                    Text("Without cache")
-                    Image(systemName: "play")
-                }
-            }
+            CoolifyAppActionButtons(app: app)
+                .environment(vm)
             
-            Section {
-                AsyncButton("Restart", systemImage: "arrow.trianglehead.2.clockwise.rotate.90") {
-                    await vm.restart(app.uuid, store: store)
-                }
-                
-                AsyncButton("Stop", systemImage: "stop") {
-                    await vm.stop(app.uuid, store: store)
-                }
-            }
-            
-            if let urlString = app.gitRepository, let url = URL(string: urlString) {
-                Button("Open on GitHub", systemImage: "link") {
+            if let url = app.gitRepoURL {
+                Button(url.host() == "github.com" ? "Open on GitHub" : "Open", systemImage: "link") {
                     openURL(url)
                 }
             }
         }
+        .coolifyAppActionAlerts(app)
+        .environment(vm)
     }
 }
-
-//#Preview {
-//    List {
-//        CoolifyAppCard()
-//    }
-//    .darkSchemePreferred()
-//}

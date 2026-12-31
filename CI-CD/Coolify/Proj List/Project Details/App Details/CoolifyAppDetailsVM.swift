@@ -5,6 +5,11 @@ import ScrechKit
 final class CoolifyAppDetailsVM {
     var isLoading = true
     var deployments: [CoolifyDeployment] = []
+    private(set) var deploymentsError: String?
+    let actionError = ActionErrorVM()
+    private var deploymentsAccount: CoolifyAccountSnapshot?
+    private var deploymentsAppUUID: String?
+    private var latestDeploymentRequestID = UUID()
     
     var availableBuildPacks: [CoolifyBuildPack] = []
     var isLoadingBuildPacks = false
@@ -15,49 +20,87 @@ final class CoolifyAppDetailsVM {
     var newDescription = ""
     var newBuildPack = ""
     
+    var hasActiveDeployment: Bool {
+        deployments.contains { $0.status.isActive }
+    }
+    
     func resetLoading() {
-        isLoading = true
-        deployments = []
+        isLoading = deployments.isEmpty
     }
     
     func fetchDeployments(_ appUUID: String, store: ValueStore) async {
+        let requestID = UUID()
+        latestDeploymentRequestID = requestID
+        let account = store.coolifyAccount
+
+        if deploymentsAccount != account || deploymentsAppUUID != appUUID {
+            deployments = []
+            deploymentsError = nil
+            deploymentsAccount = account
+            deploymentsAppUUID = appUUID
+            if let account, account.isAuthorized, !account.demoMode {
+                deployments = CoolifyDeploymentCache(accountID: account.id, domain: account.domain, appUUID: appUUID).load() ?? []
+            }
+        }
+
+        isLoading = deployments.isEmpty
         defer {
-            withAnimation {
+            if latestDeploymentRequestID == requestID {
                 isLoading = false
             }
         }
-        
+
         if store.coolifyDemoMode {
             deployments = Preview.coolifyDeployments
+            deploymentsError = nil
             return
         }
         
-        guard let account = store.coolifyAccount, account.isAuthorized else {
+        guard let account, account.isAuthorized else {
             deployments = []
             return
         }
         
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        
-        guard let url = CoolifyAPIEndpoint.fetchDeployments(appUUID, domain: account.domain) else {
+        do {
+            let response = try await CoolifyAPIClient(account: account).get(
+                DeploymentResponse.self,
+                from: CoolifyAPIEndpoint.fetchDeployments(appUUID, domain: account.domain)
+            )
+            try Task.checkCancellation()
+            guard latestDeploymentRequestID == requestID, store.coolifyAccount == account else { return }
+            deployments = response.deployments
+            deploymentsError = nil
+            do {
+                try CoolifyDeploymentCache(accountID: account.id, domain: account.domain, appUUID: appUUID).save(deployments)
+            } catch {
+                Logger().error("Failed to cache Coolify deployments: \(error)")
+            }
+        } catch {
+            guard !Task.isCancelled, latestDeploymentRequestID == requestID, store.coolifyAccount == account else { return }
+            deploymentsError = error.localizedDescription
+            Logger().error("Error fetching deployments: \(error)")
+        }
+    }
+    
+    func cancelDeployment(_ deployment: CoolifyDeployment, appUUID: String, store: ValueStore) async {
+        if store.coolifyDemoMode {
+            if let index = deployments.firstIndex(where: { $0.id == deployment.id }) {
+                deployments[index].status = .canceled
+            }
             return
         }
         
-        var request = URLRequest(url: url)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("Bearer \(account.apiKey)", forHTTPHeaderField: "Authorization")
+        guard let account = store.coolifyAccount, account.isAuthorized, let uuid = deployment.uuid else { return }
         
         do {
-            let (data, _) = try await URLSession.shared.data(for: request)
-            
-            Logger().info("Deployments: \(prettyJSON(data) ?? "Invalid JSON")")
-            
-            let response = try decoder.decode(DeploymentResponse.self, from: data)
-            deployments = response.deployments
+            try await CoolifyAPIClient(account: account).post(CoolifyAPIEndpoint.cancelDeployment(uuid, domain: account.domain))
         } catch {
-            Logger().error("Error fetching deployments: \(error)")
+            Logger().error("Error canceling deployment: \(error)")
+            actionError.present(String(localized: "Could not cancel deployment"), message: error.localizedDescription)
         }
+        
+        // Also refresh after a failure because the deployment may have finished already
+        await fetchDeployments(appUUID, store: store)
     }
     
     func renameApp(_ app: CoolifyApp, store: ValueStore) async -> CoolifyApp? {
@@ -101,7 +144,7 @@ final class CoolifyAppDetailsVM {
             encoder.keyEncodingStrategy = .convertToSnakeCase
             request.httpBody = try encoder.encode(patchedApp)
             
-            let (_, _) = try await URLSession.shared.data(for: request)
+            let (_, _) = try await CoolifyTransport.data(for: request, account: account)
             
             isSaving = false
             return await fetchApp(app.uuid, store: store)
@@ -146,7 +189,7 @@ final class CoolifyAppDetailsVM {
                 request.setValue("application/json", forHTTPHeaderField: "Accept")
                 request.setValue("Bearer \(account.apiKey)", forHTTPHeaderField: "Authorization")
                 
-                let (data, _) = try await URLSession.shared.data(for: request)
+                let (data, _) = try await CoolifyTransport.data(for: request, account: account)
                 let buildPacks = try buildPacks(from: data, selectedBuildPack: selectedBuildPack)
                 
                 availableBuildPacks = buildPacks
@@ -234,7 +277,7 @@ final class CoolifyAppDetailsVM {
         request.setValue("Bearer \(account.apiKey)", forHTTPHeaderField: "Authorization")
         
         do {
-            let (data, _) = try await URLSession.shared.data(for: request)
+            let (data, _) = try await CoolifyTransport.data(for: request, account: account)
             
             Logger().info("Fetched app: \(prettyJSON(data) ?? "Invalid JSON")")
             

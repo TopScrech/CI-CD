@@ -8,8 +8,13 @@
     "development": "en",
     "supported": [
       "Base",
+      "ar",
       "de",
+      "es",
       "fr",
+      "hi",
+      "it",
+      "ja",
       "nl",
       "ru",
       "tr",
@@ -19,25 +24,31 @@
   "packages": [
     {
       "kind": "remote",
+      "repository": "https://github.com/TopScrech/swift-update.git",
+      "version": {
+        "up-to-next-major-version": "1.1.2",
+      },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/SimplyDanny/SwiftLintPlugins",
+      "version": {
+        "up-to-next-major-version": "0.65.1",
+      },
+    }, {
+      "kind": "remote",
       "repository": "https://github.com/TopScrech/ScrechKit",
       "version": {
-        "up-to-next-major-version": "1.0.0",
+        "up-to-next-major-version": "1.0.18",
       },
     }, {
       "kind": "remote",
       "repository": "https://github.com/onevcat/Kingfisher",
       "version": {
-        "up-to-next-major-version": "8.3.2",
+        "up-to-next-major-version": "8.17.0",
       },
     }, {
       "kind": "remote",
-      "repository": "https://github.com/AvdLee/appstoreconnect-swift-sdk",
-      "version": {
-        "up-to-next-major-version": "4.0.0",
-      },
-    }, {
-      "kind": "remote",
-      "repository": "https://github.com/TopScrech/MailCover",
+      "repository": "https://github.com/TopScrech/ASC",
       "version": {
         "up-to-next-major-version": "1.0.0",
       },
@@ -56,6 +67,7 @@
     },
   ],
   "files": [
+    { "path": ".swiftlint.yml" },
     { "path": "README.md" },
     { "path": "AGENTS.md" },
     {
@@ -75,7 +87,6 @@
           "target": "visionOS",
           "exclusions": [
             "AppIcon.icon",
-            "Localizable.xcstrings",
             "iOS.plist",
           ],
         }, {
@@ -88,13 +99,34 @@
         }, {
           "target": "Unit Tests",
           "inclusions": [
+            "Accounts/Keychain/AccountSecretMigration.swift",
+            "Accounts/Keychain/AccountSecretMigrationRecord.swift",
+            "Accounts/Keychain/AccountSecretStorage.swift",
+            "Coolify/CoolifyAPIRequest.swift",
+            "Coolify/CoolifyAPIResponse.swift",
+            "Coolify/Models/CoolifyAPIError.swift",
+            "Coolify/Models/CoolifyAPIErrorResponse.swift",
+            "Coolify/Models/CoolifyActionResponse.swift",
+            "Coolify/Models/CoolifyApp.swift",
             "Coolify/Models/CoolifyDatabase.swift",
             "Coolify/Models/CoolifyDeployment.swift",
             "Coolify/Models/CoolifyProject.swift",
-            "Coolify/Models/CoolifyProjectEnv.swift",
+            "Coolify/Models/DeploymentStatus.swift",
+            "Coolify/Models/GitRepositoryURL.swift",
+            "Coolify/Proj List/CoolifyProjectCache.swift",
+            "Coolify/Proj List/Project Details/App Details/Deployments/CoolifyDeploymentCache.swift",
+            "Coolify/Proj List/Project Details/App Details/Deployments/CoolifyDeploymentLogsCache.swift",
+            "Coolify/Proj List/Project Details/App Details/Environment Variables/CoolifyEnvironmentVariable.swift",
+            "Coolify/Proj List/Project Details/App Details/Environment Variables/CoolifyEnvironmentVariableDraft.swift",
+            "Coolify/Proj List/Project Details/App Details/Environment Variables/CoolifyEnvironmentVariableRequest.swift",
+            "Coolify/Proj List/Project Details/CoolifyProjectAppsCache.swift",
+            "Coolify/Proxy/CoolifyProxyCredentials.swift",
+            "Coolify/Proxy/CoolifyProxyError.swift",
+            "GitHub/Models/GitHubRepository.swift",
+            "GitHub/RedirectAuthorizationRemover.swift",
+            "GitHub/Repo List/GitHubRepositoryCache.swift",
             "Utils/CoolifyAPIEndpoint.swift",
-            "Utils/HomeViewTab.swift",
-            "Utils/ValueStore.swift",
+            "Utils/Paging/PageMerge.swift",
           ],
         },
       ],
@@ -118,6 +150,7 @@
       "kind": "group",
       "name": "Products",
       "children": [
+        { "path": "<PRODUCTS>/Package Update Tools.bundle", "id": "BA0DAFAA197A931FE4DD3936", "type": "wrapper.cfbundle", "index": false },
         { "path": "<PRODUCTS>/iOS.app", "id": "F337089F2DD93A01006834F8", "type": "wrapper.application", "index": false },
         { "path": "<PRODUCTS>/visionOS.app", "id": "F32429E72DDDD018000A16E8", "type": "wrapper.application", "index": false },
         { "path": "<PRODUCTS>/macOS.app", "id": "F32A1AEF2ECB958400BE176C", "type": "wrapper.application", "index": false },
@@ -131,6 +164,10 @@
       "id": "F337089E2DD93A01006834F8",
       "product": "Products/iOS.app",
       "product-type": "application",
+      "dependencies": [
+        "Check Package Updates",
+        { "kind": "package", "package": "SwiftLintPlugins", "product-name": "SwiftLintBuildToolPlugin", "product-type": "build-tool-plugin" },
+      ],
       "build-phases": [
         "compile-sources",
         "frameworks",
@@ -143,6 +180,10 @@
       ],
       "package-product-members": [
         {
+          "package": "ASC",
+          "product-name": "ASC",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "package": "Appearance",
           "product-name": "Appearance",
           "build-phase": { "build-phase": "frameworks" },
@@ -151,20 +192,12 @@
           "product-name": "Kingfisher",
           "build-phase": { "build-phase": "frameworks" },
         }, {
-          "package": "MailCover",
-          "product-name": "MailCover",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
           "package": "SafariCover",
           "product-name": "SafariCover",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "ScrechKit",
           "product-name": "ScrechKit",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "appstoreconnect-swift-sdk",
-          "product-name": "AppStoreConnect-Swift-SDK",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],
@@ -215,6 +248,10 @@
       "id": "F32429E62DDDD018000A16E8",
       "product": "Products/visionOS.app",
       "product-type": "application",
+      "dependencies": [
+        "Check Package Updates",
+        { "kind": "package", "package": "SwiftLintPlugins", "product-name": "SwiftLintBuildToolPlugin", "product-type": "build-tool-plugin" },
+      ],
       "build-phases": [
         "compile-sources",
         "frameworks",
@@ -222,12 +259,12 @@
       ],
       "package-product-members": [
         {
-          "package": "Kingfisher",
-          "product-name": "Kingfisher",
+          "package": "ASC",
+          "product-name": "ASC",
           "build-phase": { "build-phase": "frameworks" },
         }, {
-          "package": "MailCover",
-          "product-name": "MailCover",
+          "package": "Kingfisher",
+          "product-name": "Kingfisher",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "SafariCover",
@@ -236,10 +273,6 @@
         }, {
           "package": "ScrechKit",
           "product-name": "ScrechKit",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "appstoreconnect-swift-sdk",
-          "product-name": "AppStoreConnect-Swift-SDK",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],
@@ -274,6 +307,10 @@
       "id": "F32A1AEE2ECB958400BE176C",
       "product": "Products/macOS.app",
       "product-type": "application",
+      "dependencies": [
+        "Check Package Updates",
+        { "kind": "package", "package": "SwiftLintPlugins", "product-name": "SwiftLintBuildToolPlugin", "product-type": "build-tool-plugin" },
+      ],
       "build-phases": [
         "compile-sources",
         "frameworks",
@@ -334,6 +371,8 @@
       "product-type": "bundle.unit-test",
       "test-host-target": "macOS",
       "dependencies": [
+        "Check Package Updates",
+        { "kind": "package", "package": "SwiftLintPlugins", "product-name": "SwiftLintBuildToolPlugin", "product-type": "build-tool-plugin" },
         "macOS",
       ],
       "build-phases": [
@@ -365,6 +404,46 @@
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "5.0",
         "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/macOS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/macOS",
+      },
+    }, {
+      "name": "Package Update Tools",
+      "id": "8A2CD99A825E9A9598838A97",
+      "product": "Products/Package Update Tools.bundle",
+      "product-type": "bundle",
+      "dependencies": [
+        { "kind": "package", "package": "swift-update", "product-name": "swift-update" },
+      ],
+      "build-settings": {
+        "CODE_SIGNING_ALLOWED": "NO",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "MACOSX_DEPLOYMENT_TARGET": "13.0",
+        "PRODUCT_BUNDLE_IDENTIFIER": "dev.topscrech.PackageUpdateTools",
+        "PRODUCT_NAME": "Package Update Tools",
+        "SDKROOT": "macosx",
+        "SKIP_INSTALL": "YES",
+        "SUPPORTED_PLATFORMS": "macosx",
+      },
+    }, {
+      "name": "Check Package Updates",
+      "id": "D26607A2FEB74A2982898DA2",
+      "kind": "aggregate",
+      "dependencies": [
+        "Package Update Tools",
+      ],
+      "build-phases": [
+        {
+          "kind": "script",
+          "name": "Check Package Updates",
+          "run-on-every-build": true,
+          "shell": "/bin/sh",
+          "script": "\"$BUILT_PRODUCTS_DIR/swift-update\" --xcode --path \"$PROJECT_FILE_PATH\" || true",
+        },
+      ],
+      "build-settings": {
+        "ENABLE_USER_SCRIPT_SANDBOXING": "NO",
+        "SDKROOT": "macosx",
+        "SKIP_INSTALL": "YES",
+        "SUPPORTED_PLATFORMS": "macosx",
       },
     },
   ],
@@ -426,7 +505,7 @@
     "GCC_WARN_UNUSED_FUNCTION": "YES",
     "GCC_WARN_UNUSED_VARIABLE": "YES",
     "LOCALIZATION_PREFERS_STRING_CATALOGS": "YES",
-    "MARKETING_VERSION": "64.1.8",
+    "MARKETING_VERSION": "65.0",
     "MTL_ENABLE_DEBUG_INFO[config=Debug]": "INCLUDE_SOURCE",
     "MTL_ENABLE_DEBUG_INFO[config=Release]": "NO",
     "MTL_FAST_MATH": "YES",
@@ -437,6 +516,6 @@
     "SWIFT_EMIT_LOC_STRINGS": "YES",
     "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
   },
-  "last-upgrade": "27.0",
+  "last-upgrade": "27.3",
   "last-swift-update": "26.2",
 }

@@ -1,18 +1,22 @@
 import SwiftUI
 
 struct DeploymentResponse: Decodable {
-    let count: Int
     let deployments: [CoolifyDeployment]
 }
 
-struct CoolifyDeployment: Identifiable, Decodable {
+struct CoolifyDeployment: Identifiable, Codable {
     var id: Int
     let uuid: String?
-    let status: DeploymentStatus
+    var status: DeploymentStatus
     let createdAt: String?
     let updatedAt: String?
     let commitMessage: String?
     let logs: String?
+    
+    enum CodingKeys: String, CodingKey {
+        case id, status, createdAt, updatedAt, commitMessage, logs
+        case uuid = "deploymentUuid"
+    }
     
     var createdDate: Date? {
         Self.parseDate(createdAt)
@@ -78,37 +82,30 @@ struct CoolifyDeployment: Identifiable, Decodable {
     }
     
     private static func durationText(from interval: TimeInterval) -> String {
-        let totalSeconds = Int(interval.rounded())
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let seconds = totalSeconds % 60
-        
-        if hours > 0 {
-            return "\(hours)h \(minutes)m"
-        }
-        
-        if minutes > 0 {
-            return "\(minutes)m \(seconds)s"
-        }
-        
-        return "\(seconds)s"
+        Duration.seconds(interval.rounded()).formatted(
+            .units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2)
+        )
     }
 }
 
-enum DeploymentStatus: String, Decodable {
-    case finished,
-         failed,
-         queued,
-         running,
-         canceled,
-         unknown
+extension CoolifyDeployment {
+    /// Used by caches saved before Coolify's `deployment_uuid` was read
+    private enum LegacyCodingKeys: String, CodingKey {
+        case uuid
+    }
     
-    var color: Color {
-        switch self {
-        case .finished: .green
-        case .failed: .red
-        default: .gray
-        }
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let legacyValues = try decoder.container(keyedBy: LegacyCodingKeys.self)
+        
+        id = try values.decode(Int.self, forKey: .id)
+        uuid = try values.decodeIfPresent(String.self, forKey: .uuid)
+            ?? legacyValues.decodeIfPresent(String.self, forKey: .uuid)
+        status = try values.decode(DeploymentStatus.self, forKey: .status)
+        createdAt = try values.decodeIfPresent(String.self, forKey: .createdAt)
+        updatedAt = try values.decodeIfPresent(String.self, forKey: .updatedAt)
+        commitMessage = try values.decodeIfPresent(String.self, forKey: .commitMessage)
+        logs = try values.decodeIfPresent(String.self, forKey: .logs)
     }
 }
 

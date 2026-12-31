@@ -3,6 +3,7 @@ import OSLog
 
 @Observable
 final class GitHubRunDetailsVM {
+    private(set) var run: GitHubWorkflowRun?
     var jobs: [GitHubWorkflowJob] = []
     var artifacts: [GitHubArtifact] = []
     var errorMessage: String?
@@ -25,14 +26,19 @@ final class GitHubRunDetailsVM {
         let client = GitHubAPIClient(account: account)
         
         do {
+            async let fetchedRun = client.workflowRun(owner: repository.ownerName, repository: repository.name, runID: run.id)
             async let fetchedJobs = client.workflowJobs(owner: repository.ownerName, repository: repository.name, runID: run.id)
             async let fetchedArtifacts = client.artifacts(owner: repository.ownerName, repository: repository.name, runID: run.id)
             
-            let jobs = try await fetchedJobs
+            let (refreshedRun, jobs, artifacts) = try await (fetchedRun, fetchedJobs, fetchedArtifacts)
+            try Task.checkCancellation()
+            guard store.githubAccount == account else { return }
+            self.run = refreshedRun
             self.jobs = jobs
-            artifacts = try await fetchedArtifacts
+            self.artifacts = artifacts
             errorMessage = nil
         } catch {
+            guard !Task.isCancelled, store.githubAccount == account else { return }
             errorMessage = error.localizedDescription
             Logger().error("Error fetching GitHub run details: \(error)")
         }

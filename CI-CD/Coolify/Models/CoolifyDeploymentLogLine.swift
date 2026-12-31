@@ -1,7 +1,7 @@
 import Foundation
 
 struct CoolifyDeploymentLogLine: Identifiable {
-    let id = UUID()
+    var id = 0
     let timestamp: Date?
     let message: String
     

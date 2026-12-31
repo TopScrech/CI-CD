@@ -4,55 +4,127 @@ import SwiftUI
 @Observable
 final class CoolifyDeploymentLogsVM {
     var isLoading = true
-    var deployment: CoolifyDeployment?
+    var deployment: CoolifyDeployment? {
+        didSet {
+            if oldValue?.logs != deployment?.logs {
+                logLines = numberedLogLines(from: logs)
+            }
+        }
+    }
+    private(set) var errorMessage: String?
+    private(set) var isCanceling = false
+    let actionError = ActionErrorVM()
+    private(set) var logLines: [CoolifyDeploymentLogLine] = []
+    private var loadedAccount: CoolifyAccountSnapshot?
+    private var loadedDeploymentUUID: String?
+    private var latestRequestID = UUID()
+    private var hasLoaded = false
     
     var logs: String {
         deployment?.logs ?? ""
     }
     
-    var logLines: [CoolifyDeploymentLogLine] {
-        parsedLogLines(from: logs)
-    }
-    
-    func reset() {
-        isLoading = true
-        deployment = nil
+    init(fallback: CoolifyDeployment, account: CoolifyAccountSnapshot?) {
+        loadedAccount = account
+        loadedDeploymentUUID = fallback.uuid
+        if let account, account.isAuthorized, !account.demoMode, let uuid = fallback.uuid {
+            deployment = CoolifyDeploymentLogsCache(accountID: account.id, domain: account.domain, deploymentUUID: uuid).load() ?? fallback
+        } else {
+            deployment = fallback
+        }
+        logLines = numberedLogLines(from: logs)
+        isLoading = logLines.isEmpty
     }
     
     func fetchDeployment(_ deploymentUUID: String, fallback: CoolifyDeployment, store: ValueStore) async {
-        defer {
-            isLoading = false
+        let requestID = UUID()
+        latestRequestID = requestID
+        let account = store.coolifyAccount
+
+        if loadedAccount != account || loadedDeploymentUUID != deploymentUUID {
+            deployment = nil
+            errorMessage = nil
+            hasLoaded = false
+            loadedAccount = account
+            loadedDeploymentUUID = deploymentUUID
+            if let account, account.isAuthorized, !account.demoMode {
+                deployment = CoolifyDeploymentLogsCache(accountID: account.id, domain: account.domain, deploymentUUID: deploymentUUID).load()
+            }
         }
-        
+
+        if deployment == nil {
+            deployment = fallback
+        }
+        // Live refreshes must not bring the spinner back while there are no logs yet
+        isLoading = logs.isEmpty && !hasLoaded
+        defer {
+            if latestRequestID == requestID {
+                isLoading = false
+                hasLoaded = true
+            }
+        }
+
         if store.coolifyDemoMode {
             deployment = fallback
             return
         }
         
-        guard let account = store.coolifyAccount, account.isAuthorized else {
+        guard let account, account.isAuthorized else {
             deployment = fallback
             return
         }
-        
-        guard let url = CoolifyAPIEndpoint.deployment(deploymentUUID, domain: account.domain) else {
-            deployment = fallback
-            return
-        }
-        
-        var request = URLRequest(url: url)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("Bearer \(account.apiKey)", forHTTPHeaderField: "Authorization")
         
         do {
-            let decoder = JSONDecoder()
-            decoder.keyDecodingStrategy = .convertFromSnakeCase
-            
-            let (data, _) = try await URLSession.shared.data(for: request)
-            deployment = try decoder.decode(CoolifyDeployment.self, from: data)
+            let refreshedDeployment = try await CoolifyAPIClient(account: account).get(
+                CoolifyDeployment.self,
+                from: CoolifyAPIEndpoint.deployment(deploymentUUID, domain: account.domain)
+            )
+            try Task.checkCancellation()
+            guard latestRequestID == requestID, store.coolifyAccount == account else { return }
+            deployment = refreshedDeployment
+            errorMessage = nil
+            do {
+                try CoolifyDeploymentLogsCache(accountID: account.id, domain: account.domain, deploymentUUID: deploymentUUID).save(refreshedDeployment)
+            } catch {
+                Logger().error("Failed to cache Coolify deployment logs: \(error)")
+            }
         } catch {
+            guard !Task.isCancelled, latestRequestID == requestID, store.coolifyAccount == account else { return }
+            errorMessage = error.localizedDescription
             Logger().error("Error fetching deployment logs: \(error)")
-            deployment = fallback
         }
+    }
+    
+    func cancel(store: ValueStore) async {
+        guard !isCanceling, let deployment, deployment.status.isActive else { return }
+        
+        if store.coolifyDemoMode {
+            self.deployment?.status = .canceled
+            return
+        }
+        
+        guard let account = store.coolifyAccount, account.isAuthorized, account == loadedAccount, let uuid = deployment.uuid else { return }
+        
+        isCanceling = true
+        defer { isCanceling = false }
+        
+        do {
+            try await CoolifyAPIClient(account: account).post(CoolifyAPIEndpoint.cancelDeployment(uuid, domain: account.domain))
+        } catch {
+            Logger().error("Error canceling deployment: \(error)")
+            actionError.present(String(localized: "Could not cancel deployment"), message: error.localizedDescription)
+        }
+        
+        await fetchDeployment(uuid, fallback: deployment, store: store)
+    }
+    
+    /// Position-based identifiers keep existing rows in place while live logs grow
+    private func numberedLogLines(from logs: String) -> [CoolifyDeploymentLogLine] {
+        var lines = parsedLogLines(from: logs)
+        for index in lines.indices {
+            lines[index].id = index
+        }
+        return lines
     }
     
     private func parsedLogLines(from logs: String) -> [CoolifyDeploymentLogLine] {

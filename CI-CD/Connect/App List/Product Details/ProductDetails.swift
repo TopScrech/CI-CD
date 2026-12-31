@@ -1,5 +1,5 @@
-import SwiftUI
-@preconcurrency import AppStoreConnect_Swift_SDK
+import ScrechKit
+import ASC
 
 struct ProductDetails: View {
     @Environment(AppVM.self) private var vm
@@ -29,10 +29,27 @@ struct ProductDetails: View {
     
     var body: some View {
         List {
+            if let errorMessage = vm.buildsError ?? vm.workflowsError {
+                Section {
+                    VStack(alignment: .leading) {
+                        Text("Couldn’t load builds")
+                            .headline()
+                        
+                        Text(errorMessage)
+                            .subheadline()
+                            .secondary()
+                    }
+                    
+                    AsyncButton("Retry", systemImage: "arrow.clockwise", action: refresh)
+                }
+            }
+            
             if !vm.workflows.isEmpty {
                 Section("Workflows") {
-                    ForEach(vm.workflows) {
-                        WorkflowCard($0)
+                    ForEach(vm.workflows) { workflow in
+                        NavigationLink(value: WorkflowRoute(id: workflow.id)) {
+                            WorkflowCard(workflow)
+                        }
                     }
                 }
             }
@@ -54,17 +71,27 @@ struct ProductDetails: View {
             }
             
             if vm.builds.isEmpty {
-                ContentUnavailableView(
-                    "No builds found",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text("This could happen due to an error")
-                )
+                if vm.buildsError == nil {
+                    ContentUnavailableView("No builds found", systemImage: "hammer.fill")
+                }
             } else {
                 Section {
                     ForEach(filteredBuilds.reversed()) {
                         BuildCard($0)
                     }
+                    
+                    if vm.hasMoreBuilds {
+                        LoadMoreButton(isLoading: vm.isLoadingMoreBuilds, errorMessage: vm.loadMoreBuildsError) {
+                            await vm.loadMoreBuilds(product.id, store: store)
+                        }
+                    }
                 }
+            }
+        }
+        .navigationDestination(for: WorkflowRoute.self) { route in
+            if let workflow = vm.workflows.first(where: { $0.id == route.id }) {
+                WorkflowEditorView(workflow)
+                    .environment(vm)
             }
         }
         .animation(.default, value: selectedAuthor)
@@ -88,7 +115,7 @@ struct ProductDetails: View {
                     Button {
                         selectedAuthor = author
                     } label: {
-                        Text(author.displayName ?? "Unknown Author")
+                        Text(author.displayName ?? String(localized: "Unknown author"))
                         
                         if selectedAuthor == author {
                             Image(systemName: "checkmark")
@@ -96,14 +123,14 @@ struct ProductDetails: View {
                     }
                 }
             } label: {
-                Image(systemName: "line.3.horizontal.decrease.circle")
+                Image(systemName: "line.3.horizontal.decrease")
                     .symbolVariant(selectedAuthor == nil ? .none : .fill)
             }
         }
-        .refreshableTask {
-            await refresh()
+        .liveRefresh(while: vm.hasActiveBuild && !store.connectDemoMode, every: .seconds(15)) {
+            try? await vm.fetchBuilds(product.id, store: store)
         }
-        .task {
+        .refreshableTask {
             await refresh()
         }
         .onChange(of: store.connectAccount?.id) {
@@ -124,19 +151,22 @@ struct ProductDetails: View {
     }
 
     private func refresh() async {
-        vm.primaryRepos = []
-        vm.additionalRepos = []
+        let productID = product.id
+
+        vm.restoreLatestBuild(productID, store: store)
+        vm.restoreRepositories(productID, store: store)
 
         if store.connectDemoMode {
             vm.builds = [CiBuildRun.preview]
             return
         }
 
-        async let builds: () = vm.fetchBuilds(product.id, store: store)
-        async let primary: () = vm.primaryRepositories(product.id, store: store)
-        async let additional: () = vm.additionalRepositories(product.id, store: store)
+        async let workflows: () = vm.fetchWorkflows(productID, store: store)
+        async let builds: () = vm.fetchBuilds(productID, store: store)
+        async let primary: () = vm.primaryRepositories(productID, store: store)
+        async let additional: () = vm.additionalRepositories(productID, store: store)
 
-        _ = try? await (builds, primary, additional)
+        _ = try? await (workflows, builds, primary, additional)
     }
 }
 

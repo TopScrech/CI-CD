@@ -101,8 +101,7 @@ struct PanelSidebarAccountsSection: View {
         guard let account = accounts.first(where: { $0.id == id }) else { return }
         
         let provider = account.provider
-        modelContext.delete(account)
-        try? modelContext.save()
+        AccountDeletion.delete([account], from: modelContext)
         deletionRequest = nil
         store.refreshSelection(for: provider)
         store.bumpRefreshToken(for: provider)

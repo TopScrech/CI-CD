@@ -2,6 +2,9 @@ import ScrechKit
 import SwiftData
 
 struct GitHubAuthView: View {
+    @State private var secretVM = AccountSecretVM()
+    /// A new account that stays out of the model context until the user taps Save
+    @State private var newAccount: ProviderAccount?
     @EnvironmentObject private var store: ValueStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -15,12 +18,21 @@ struct GitHubAuthView: View {
     private let showsAccountPicker: Bool
     private let onDismiss: () async -> Void
     
-    init(showsAccountPicker: Bool = true, onDismiss: @escaping () async -> Void = {}) {
+    init(
+        showsAccountPicker: Bool = true,
+        addsAccount: Bool = false,
+        onDismiss: @escaping () async -> Void = {}
+    ) {
+        _newAccount = State(initialValue: addsAccount ? ProviderAccount(provider: .github) : nil)
         self.showsAccountPicker = showsAccountPicker
         self.onDismiss = onDismiss
     }
     
     private var selectedAccount: ProviderAccount? {
+        if let newAccount {
+            return newAccount
+        }
+        
         if let selectedID = store.githubAccount?.id,
            let match = accounts.first(where: { $0.id == selectedID }) {
             return match
@@ -39,7 +51,9 @@ struct GitHubAuthView: View {
                 AccountNameSection(account: account)
                 
                 AccountDemoSection(account: account) {
-                    saveChanges()
+                    if newAccount == nil {
+                        saveChanges()
+                    }
                 }
                 
                 if !account.demoMode {
@@ -53,10 +67,19 @@ struct GitHubAuthView: View {
                 ContentUnavailableView("No GitHub accounts", systemImage: "person.crop.circle.badge.plus")
             }
         }
-        .ornamentDismissButton()
+        .accountSheetCloseButton()
+        .task(id: selectedAccount?.id) {
+            if let account = selectedAccount {
+                secretVM.load(account: account)
+            }
+        }
         .animation(.default, value: accounts.count)
         .onAppear {
             ensureAccountSelection()
+        }
+        .onDisappear {
+            secretVM.saveDraft()
+            store.refreshSelection(for: .github)
         }
         .onChange(of: accounts.map(\.id)) {
             ensureAccountSelection()
@@ -68,9 +91,11 @@ struct GitHubAuthView: View {
         Section("Accounts") {
             if accounts.isEmpty {
                 Button("Add account", systemImage: "plus", action: addAccount)
+                    .disabled(newAccount != nil)
             } else {
                 ForEach(accounts) { account in
                     Button {
+                        newAccount = nil
                         store.selectAccount(account.id, provider: .github)
                     } label: {
                         HStack {
@@ -78,7 +103,7 @@ struct GitHubAuthView: View {
                             
                             Spacer()
                             
-                            if store.githubAccount?.id == account.id {
+                            if newAccount == nil, store.githubAccount?.id == account.id {
                                 Image(systemName: "checkmark")
                             }
                         }
@@ -93,12 +118,14 @@ struct GitHubAuthView: View {
                 .onDelete(perform: deleteAccounts)
                 
                 Button("Add account", systemImage: "plus", action: addAccount)
+                    .disabled(newAccount != nil)
             }
         }
     }
     
     private func credentialsSection(_ account: ProviderAccount) -> some View {
         @Bindable var account = account
+        @Bindable var secretVM = secretVM
         
         return Section {
             TextField("https://api.github.com", text: $account.githubAPIBaseURL)
@@ -111,10 +138,14 @@ struct GitHubAuthView: View {
                 .autocorrectionDisabled()
                 .onChange(of: account.githubOwner, account.touch)
             
-            SecureField("Personal access token", text: $account.githubToken)
+            SecureField("Personal access token", text: $secretVM.secret)
                 .textContentType(.password)
                 .autocorrectionDisabled()
-                .onChange(of: account.githubToken, account.touch)
+
+            if let errorMessage = secretVM.errorMessage {
+                Text(errorMessage)
+                    .foregroundStyle(.red)
+            }
         } header: {
             Text("Credentials")
         } footer: {
@@ -137,9 +168,7 @@ struct GitHubAuthView: View {
     }
     
     private func addAccount() {
-        let account = ProviderAccount(provider: .github)
-        modelContext.insert(account)
-        saveChanges(selecting: account.id)
+        newAccount = ProviderAccount(provider: .github)
     }
     
     private func deleteAccounts(at offsets: IndexSet) {
@@ -151,7 +180,7 @@ struct GitHubAuthView: View {
         let deletingSelected = accountsToDelete.contains { $0.id == store.githubAccount?.id }
         let selectedID = store.githubAccount?.id
         
-        accountsToDelete.forEach(modelContext.delete)
+        AccountDeletion.delete(accountsToDelete, from: modelContext)
         
         saveChanges(selecting: deletingSelected ? nil : selectedID)
     }
@@ -160,13 +189,25 @@ struct GitHubAuthView: View {
         let deletingSelected = account.id == store.githubAccount?.id
         let selectedID = store.githubAccount?.id
         
-        modelContext.delete(account)
+        AccountDeletion.delete([account], from: modelContext)
         
         saveChanges(selecting: deletingSelected ? nil : selectedID)
     }
     
     private func save() async {
-        saveChanges()
+        if let account = selectedAccount, !account.demoMode, !secretVM.save(account: account) {
+            return
+        }
+        
+        if let newAccount {
+            modelContext.insert(newAccount)
+            saveChanges(selecting: newAccount.id)
+            store.lastTab = .github
+            self.newAccount = nil
+        } else {
+            saveChanges()
+        }
+        
         await onDismiss()
         dismiss()
     }

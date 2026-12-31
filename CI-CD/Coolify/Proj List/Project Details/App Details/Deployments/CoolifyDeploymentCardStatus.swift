@@ -7,10 +7,15 @@ struct CoolifyDeploymentCardStatus: View {
         self.status = status
     }
     
-    private var statusText: String {
+    private var statusText: LocalizedStringKey {
         switch status {
         case .finished: "Success"
-        default: status.rawValue
+        case .failed: "Failed"
+        case .queued: "Queued"
+        case .running: "Running"
+        case .canceled: "Canceled"
+        case .skipped: "Skipped"
+        case .unknown: "Unknown"
         }
     }
     

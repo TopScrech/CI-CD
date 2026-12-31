@@ -1,36 +1,33 @@
 import ScrechKit
-import AppStoreConnect_Swift_SDK
-import OSLog
+import ASC
 
 struct BuildDetails: View {
     @Environment(BuildVM.self) private var vm
     @EnvironmentObject private var store: ValueStore
     
-    private let build: CiBuildRun
+    @Environment(AppVM.self) private var productVM
+    
+    @State private var actionError = ActionErrorVM()
+    private let initialBuild: CiBuildRun
     
     init(_ build: CiBuildRun) {
-        self.build = build
+        initialBuild = build
+    }
+    
+    private var build: CiBuildRun {
+        productVM.builds.first { $0.id == initialBuild.id } ?? initialBuild
     }
     
     var body: some View {
         List {
-            Section {
-                if !store.connectDemoMode, let workflow = build.relationships?.workflow?.data {
-                    AsyncButton("Rebuild", systemImage: "hammer") {
-                        do {
-                            try await vm.startRebuild(of: build.id, in: workflow.id, store: store)
-                        } catch {
-                            Logger().error("Failed to start rebuild: \(error)")
-                        }
-                    }
+            if let errorMessage = vm.errorMessage {
+                Section {
+                    Text("Couldn’t load build")
+                        .headline()
                     
-                    AsyncButton("Rebuild clean", systemImage: "hammer") {
-                        do {
-                            try await vm.startRebuild(of: build.id, in: workflow.id, clean: true, store: store)
-                        } catch {
-                            Logger().error("Failed to start clean rebuild: \(error)")
-                        }
-                    }
+                    Text(errorMessage)
+                        .subheadline()
+                        .secondary()
                 }
             }
             
@@ -38,7 +35,9 @@ struct BuildDetails: View {
             
             Section {
                 if let startedReason = build.attributes?.startReason {
-                    LabeledContent("Reason", value: startedReason.rawValue.lowercased().capitalized)
+                    LabeledContent("Start condition") {
+                        Text(startedReason.title)
+                    }
                 }
                 
                 if let created = build.attributes?.createdDate {
@@ -47,7 +46,7 @@ struct BuildDetails: View {
                         
                         Spacer()
                         
-                        Text(created, format: .dateTime)
+                        BuildDateView(date: created)
                             .secondary()
                     }
                 }
@@ -58,7 +57,7 @@ struct BuildDetails: View {
                         
                         Spacer()
                         
-                        Text(started, format: .dateTime)
+                        BuildDateView(date: started)
                             .secondary()
                     }
                 }
@@ -69,12 +68,16 @@ struct BuildDetails: View {
                         
                         Spacer()
                         
-                        Text(finished, format: .dateTime)
+                        BuildDateView(date: finished)
                             .secondary()
                     }
                 }
             }
             
+            Section {
+                BuildTimingView(build: build)
+            }
+
             BuildCommitDetails(build)
             
             if !vm.actions.isEmpty {
@@ -86,11 +89,14 @@ struct BuildDetails: View {
             }
         }
         .navigationTitle("Build \(build.attributes?.number?.description ?? "")")
+        .toolbar {
+            BuildDetailsToolbar(build: build)
+        }
+        .actionErrorAlert(actionError)
         .foregroundStyle(.foreground)
         .scrollIndicators(.never)
-        .task {
-            load()
-        }
+        .liveRefresh(while: build.isActive && !store.connectDemoMode, every: .seconds(10), action: refresh)
+        .refreshableTask(refresh)
         .onChange(of: store.connectAccount?.id) {
             vm.reset()
             load()
@@ -107,10 +113,12 @@ struct BuildDetails: View {
     
     private func load() {
         Task {
-            guard !store.connectDemoMode else { return }
-            
-            try? await vm.buildActions(build.id, store: store)
+            await refresh()
         }
+    }
+    
+    private func refresh() async {
+        await vm.refresh(initialBuild.id, productVM: productVM, store: store)
     }
 }
 
@@ -120,5 +128,6 @@ struct BuildDetails: View {
     }
     .darkSchemePreferred()
     .environment(BuildVM())
+    .environment(AppVM())
     .environmentObject(ValueStore())
 }

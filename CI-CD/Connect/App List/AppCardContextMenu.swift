@@ -1,5 +1,5 @@
 import ScrechKit
-import AppStoreConnect_Swift_SDK
+import ASC
 import OSLog
 
 struct AppCardContextMenu: ViewModifier {
@@ -7,6 +7,7 @@ struct AppCardContextMenu: ViewModifier {
     @EnvironmentObject private var store: ValueStore
     
     @Binding private var sheetVersions: Bool
+    @State private var actionError = ActionErrorVM()
     private let product: CiProduct
     
     init(_ sheetVersions: Binding<Bool>, product: CiProduct) {
@@ -21,11 +22,7 @@ struct AppCardContextMenu: ViewModifier {
                     if let name = workflow.attributes?.name {
                         Section {
                             AsyncButton {
-                                do {
-                                    try await vm.startBuild(workflow.id, store: store)
-                                } catch {
-                                    Logger().error("Failed to start build: \(error)")
-                                }
+                                await startBuild(workflow.id, clean: false)
                             } label: {
                                 Text("Start build")
                                 Text(name)
@@ -33,11 +30,7 @@ struct AppCardContextMenu: ViewModifier {
                             }
                             
                             AsyncButton {
-                                do {
-                                    try await vm.startBuild(workflow.id, clean: true, store: store)
-                                } catch {
-                                    Logger().error("Failed to start clean build: \(error)")
-                                }
+                                await startBuild(workflow.id, clean: true)
                             } label: {
                                 Text("Start clean build")
                                 Text(name)
@@ -54,28 +47,19 @@ struct AppCardContextMenu: ViewModifier {
                         }
                     }
                 }
-#if DEBUG
-                Section {
-                    Button {
-                        Pasteboard.copy(product.id)
-                    } label: {
-                        Text(String("Copy product id"))
-                        Text(product.id)
-                        Image(systemName: "doc.on.doc")
-                    }
-                    
-                    if let appId = product.relationships?.app?.data?.id {
-                        Button {
-                            Pasteboard.copy(appId)
-                        } label: {
-                            Text(String("Copy app id"))
-                            Text(appId)
-                            Image(systemName: "doc.on.doc")
-                        }
-                    }
-                }
-#endif
             }
+            .actionErrorAlert(actionError)
+    }
+    
+    private func startBuild(_ workflowID: String, clean: Bool) async {
+        guard !store.connectDemoMode else { return }
+        
+        do {
+            try await vm.startBuild(workflowID, clean: clean, store: store)
+        } catch {
+            Logger().error("Failed to start build: \(error)")
+            actionError.present(String(localized: "Could not start build"), message: ConnectAPIError.message(for: error))
+        }
     }
 }
 

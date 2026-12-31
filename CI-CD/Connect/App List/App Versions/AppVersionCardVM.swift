@@ -1,6 +1,6 @@
 import Foundation
 import OSLog
-import AppStoreConnect_Swift_SDK
+import ASC
 
 @Observable
 final class AppVersionCardVM {
@@ -20,6 +20,7 @@ final class AppVersionCardVM {
         guard let adpId else { return }
         
         isProcessing = true
+        defer { isProcessing = false }
         errorMessage = nil
         downloadURL = nil
         
@@ -36,9 +37,7 @@ final class AppVersionCardVM {
             if statusResult.status == "success" {
                 Logger().info("ADP already processed")
                 
-                try temporarySaveADP(statusResult, version: version)
-                isProcessing = false
-                
+                try await temporarySaveADP(statusResult, version: version)
                 return
             }
             
@@ -73,15 +72,13 @@ final class AppVersionCardVM {
                 interval: 5
             )
             
-            try temporarySaveADP(result, version: version)
+            try await temporarySaveADP(result, version: version)
         } catch {
             errorMessage = error.localizedDescription
         }
-        
-        isProcessing = false
     }
     
-    private func temporarySaveADP(_ response: ADPStatusResponse, version: String?) throws {
+    private func temporarySaveADP(_ response: ADPStatusResponse, version: String?) async throws {
         guard
             let urlString = response.downloadURL,
             let remoteURL = URL(string: urlString)
@@ -89,7 +86,11 @@ final class AppVersionCardVM {
             throw Error.donwloadURLNotFound
         }
         
-        let data = try Data(contentsOf: remoteURL)
+        let (temporaryURL, urlResponse) = try await URLSession.shared.download(from: remoteURL)
+        
+        guard let httpResponse = urlResponse as? HTTPURLResponse, (200..<300).contains(httpResponse.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
         
         let versionString = version?
             .replacing(".", with: "_")
@@ -97,11 +98,7 @@ final class AppVersionCardVM {
         
         let fileName = versionString ?? remoteURL.lastPathComponent
         
-        let tempDir = FileManager.default.temporaryDirectory
-        let fileURL = tempDir.appendingPathComponent(fileName)
-        
-        try data.write(to: fileURL)
-        downloadURL = fileURL
+        downloadURL = try DownloadedFile.move(temporaryURL, named: fileName)
     }
     
     /// Polls the ADP status endpoint up to `maxAttempts` times,

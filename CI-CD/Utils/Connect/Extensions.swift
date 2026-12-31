@@ -1,7 +1,5 @@
 import Foundation
-import AppStoreConnect_Swift_SDK
-
-extension APIProvider: @retroactive @unchecked Sendable {}
+import ASC
 
 extension CiGitUser: @retroactive Hashable {
     public func hash(into hasher: inout Hasher) {

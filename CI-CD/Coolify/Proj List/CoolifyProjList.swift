@@ -3,12 +3,21 @@ import SwiftUI
 struct CoolifyProjList: View {
     @State private var vm = CoolifyProjListVM()
     @EnvironmentObject private var store: ValueStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     @State private var sheetAuth = false
     
     var body: some View {
         List {
             if store.coolifyDemoMode || store.coolifyAuthorized {
+                if let errorMessage = vm.errorMessage {
+                    ProjectListErrorView(message: errorMessage) {
+                        store.bumpRefreshToken(for: .coolify)
+                    } openSettings: {
+                        sheetAuth = true
+                    }
+                }
+
                 ForEach(vm.projects) {
                     CoolifyProjCard($0)
                 }
@@ -19,36 +28,20 @@ struct CoolifyProjList: View {
             }
         }
         .environment(vm)
-        .refreshableTask {
-            refreshProjects()
+        .animation(reduceMotion ? nil : .default, value: vm.projects)
+        .refreshable {
+            await vm.fetchProjects(store: store)
         }
-        .task {
-            refreshProjects()
+        .task(id: store.coolifyRefreshToken) {
+            await vm.fetchProjects(store: store)
         }
-        .onChange(of: store.coolifyAccount?.id) {
-            refreshProjects()
-        }
-        .onChange(of: store.coolifyDemoMode) {
-            refreshProjects()
-        }
-        .onChange(of: store.coolifyRefreshToken) {
-            refreshProjects()
+        .onChange(of: store.coolifyAccount) {
+            store.bumpRefreshToken(for: .coolify)
         }
         .sheet($sheetAuth) {
-            CoolifyAuthView {
-                refreshProjects()
+            NavigationStack {
+                CoolifyAuthView()
             }
-        }
-    }
-    
-    private func refreshProjects() {
-        if store.coolifyDemoMode {
-            vm.projects = [Preview.coolifyProj]
-            return
-        }
-        
-        Task {
-            await vm.fetchProjects(store: store)
         }
     }
 }

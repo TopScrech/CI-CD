@@ -7,7 +7,7 @@ struct AccountDemoSection: View {
     var body: some View {
         @Bindable var account = account
         
-        Section("Account mode") {
+        Section {
             Toggle("Demo mode", isOn: $account.demoMode)
                 .onChange(of: account.demoMode) {
                     account.touch()

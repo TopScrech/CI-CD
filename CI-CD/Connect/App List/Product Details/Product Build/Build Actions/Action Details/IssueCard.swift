@@ -1,5 +1,5 @@
 import ScrechKit
-import AppStoreConnect_Swift_SDK
+import ASC
 
 struct IssueCard: View {
     private let issue: CiIssue
@@ -22,7 +22,7 @@ struct IssueCard: View {
                 HStack(spacing: 0) {
                     Text(icon)
                     
-                    Text(issue.attributes?.issueType?.rawValue.lowercased().capitalized ?? "-")
+                    Text(issue.attributes?.issueType?.title ?? "—")
                         .secondary()
                 }
                 

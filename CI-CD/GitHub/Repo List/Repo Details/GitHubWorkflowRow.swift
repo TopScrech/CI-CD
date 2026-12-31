@@ -27,7 +27,7 @@ struct GitHubWorkflowRow: View {
                     .buttonStyle(.bordered)
             }
             
-            Text(workflow.state)
+            Text(GitHubStatusTitle.workflow(workflow.state))
                 .caption()
                 .secondary()
         }

@@ -10,10 +10,22 @@ struct GitHubAPIClient {
     }
     
     func repositories() async throws -> [GitHubRepository] {
-        let repositories = try await request([GitHubRepository].self, path: "/user/repos", queryItems: [
-            URLQueryItem(name: "sort", value: "pushed"),
-            URLQueryItem(name: "per_page", value: "100")
-        ])
+        var repositories: [GitHubRepository] = []
+        var page = 1
+        
+        // The owner filter runs locally, so every page is needed for a complete list
+        while true {
+            let fetched = try await request([GitHubRepository].self, path: "/user/repos", queryItems: [
+                URLQueryItem(name: "sort", value: "pushed"),
+                URLQueryItem(name: "per_page", value: "100"),
+                URLQueryItem(name: "page", value: page.description)
+            ])
+            try Task.checkCancellation()
+            repositories = PageMerge.appending(fetched, to: repositories)
+            
+            guard fetched.count == 100 else { break }
+            page += 1
+        }
         
         guard !account.owner.isEmpty else {
             return repositories
@@ -35,15 +47,22 @@ struct GitHubAPIClient {
         return response.workflows
     }
     
-    func workflowRuns(owner: String, repository: String) async throws -> [GitHubWorkflowRun] {
+    static let runsPerPage = 30
+    
+    func workflowRuns(owner: String, repository: String, page: Int = 1) async throws -> [GitHubWorkflowRun] {
         let response = try await request(
             GitHubWorkflowRunResponse.self,
             path: "/repos/\(owner)/\(repository)/actions/runs",
             queryItems: [
-                URLQueryItem(name: "per_page", value: "30")
+                URLQueryItem(name: "per_page", value: Self.runsPerPage.description),
+                URLQueryItem(name: "page", value: page.description)
             ]
         )
         return response.workflowRuns
+    }
+    
+    func workflowRun(owner: String, repository: String, runID: Int) async throws -> GitHubWorkflowRun {
+        try await request(GitHubWorkflowRun.self, path: "/repos/\(owner)/\(repository)/actions/runs/\(runID)")
     }
     
     func workflowJobs(owner: String, repository: String, runID: Int) async throws -> [GitHubWorkflowJob] {
@@ -97,6 +116,33 @@ struct GitHubAPIClient {
         )
     }
     
+    func downloadArtifact(_ artifact: GitHubArtifact, owner: String, repository: String) async throws -> URL {
+        let request = try authorizedRequest(path: "/repos/\(owner)/\(repository)/actions/artifacts/\(artifact.id)/zip")
+        let (temporaryURL, urlResponse) = try await URLSession.shared.download(for: request, delegate: RedirectAuthorizationRemover())
+        
+        guard let response = urlResponse as? HTTPURLResponse else {
+            throw GitHubAPIError.invalidResponse
+        }
+        
+        guard (200..<300).contains(response.statusCode) else {
+            // Storage errors are not JSON, so only GitHub's own errors have a message
+            let message = (try? Data(contentsOf: temporaryURL)).flatMap {
+                try? decoder.decode(GitHubErrorResponse.self, from: $0).message
+            }
+            throw GitHubAPIError.requestFailed(statusCode: response.statusCode, message: message)
+        }
+        
+        return try DownloadedFile.move(temporaryURL, named: "\(artifact.name).zip")
+    }
+    
+    private func authorizedRequest(path: String, queryItems: [URLQueryItem] = []) throws -> URLRequest {
+        var request = URLRequest(url: try url(path: path, queryItems: queryItems))
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("Bearer \(account.token)", forHTTPHeaderField: "Authorization")
+        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        return request
+    }
+    
     private func request<Response: Decodable>(
         _ response: Response.Type,
         path: String,
@@ -105,11 +151,8 @@ struct GitHubAPIClient {
         body: (some Encodable)? = Optional<EmptyRequest>.none,
         acceptedStatusCodes: Set<Int> = Set(200..<300)
     ) async throws -> Response {
-        var request = URLRequest(url: try url(path: path, queryItems: queryItems))
+        var request = try authorizedRequest(path: path, queryItems: queryItems)
         request.httpMethod = method
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("Bearer \(account.token)", forHTTPHeaderField: "Authorization")
-        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         
         if let body {
             request.httpBody = try JSONEncoder().encode(body)
@@ -153,6 +196,11 @@ enum GitHubAPIError: LocalizedError {
     case invalidBaseURL
     case invalidResponse
     case requestFailed(statusCode: Int, message: String?)
+    
+    /// HTTP 403 is excluded because it can also mean a rate limit
+    var isUnauthorized: Bool {
+        if case .requestFailed(statusCode: 401, _) = self { true } else { false }
+    }
     
     var errorDescription: String? {
         switch self {

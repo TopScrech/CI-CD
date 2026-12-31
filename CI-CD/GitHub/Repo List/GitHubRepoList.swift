@@ -5,12 +5,17 @@ struct GitHubRepoList: View {
     @EnvironmentObject private var store: ValueStore
     
     @State private var sheetAuth = false
+    @State private var refreshTask: Task<Void, Never>?
     
     var body: some View {
         List {
             if store.githubDemoMode || store.githubAuthorized {
                 if let errorMessage = vm.errorMessage {
-                    ContentUnavailableView("GitHub error", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
+                    ProjectListErrorView(message: errorMessage) {
+                        store.bumpRefreshToken(for: .github)
+                    } openSettings: {
+                        sheetAuth = true
+                    }
                 }
                 
                 ForEach(vm.repositories) {
@@ -24,10 +29,7 @@ struct GitHubRepoList: View {
         }
         .animation(.default, value: vm.repositories.count)
         .scrollIndicators(.hidden)
-        .refreshable {
-            refreshRepositories()
-        }
-        .task {
+        .refreshableTask {
             refreshRepositories()
         }
         .onChange(of: store.githubAccount?.id) {
@@ -40,14 +42,18 @@ struct GitHubRepoList: View {
             refreshRepositories()
         }
         .sheet($sheetAuth) {
-            GitHubAuthView {
-                refreshRepositories()
+            NavigationStack {
+                GitHubAuthView {
+                    refreshRepositories()
+                }
             }
         }
     }
     
     private func refreshRepositories() {
-        Task {
+        // Switching accounts triggers several observers, so only keep the latest request
+        refreshTask?.cancel()
+        refreshTask = Task {
             await vm.fetchRepositories(store: store)
         }
     }

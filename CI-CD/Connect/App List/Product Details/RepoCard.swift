@@ -1,5 +1,5 @@
 import ScrechKit
-import AppStoreConnect_Swift_SDK
+import ASC
 
 struct RepoCard: View {
     @Environment(\.openURL) private var openURL
@@ -36,7 +36,7 @@ struct RepoCard: View {
                     }
                 }
                 
-                Button("Copy repository url", systemImage: "doc.on.doc") {
+                Button("Copy URL", systemImage: "doc.on.doc") {
                     Pasteboard.copy(url)
                 }
                 

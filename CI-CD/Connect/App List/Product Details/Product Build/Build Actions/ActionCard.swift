@@ -1,5 +1,5 @@
 import ScrechKit
-@preconcurrency import AppStoreConnect_Swift_SDK
+import ASC
 
 struct ActionCard: View {
     @State private var vm = ActionVM()
@@ -21,24 +21,26 @@ struct ActionCard: View {
                     .semibold()
                     .padding(.bottom, 2)
                 
+                ActionProgressView(action)
+
                 if vm.artifacts.count > 0 {
-                    Text("📁 \(vm.artifacts.count)x Artifacts")
+                    Text("\(vm.artifacts.count) Artifacts")
                 }
                 
                 if let errors = vm.errorCount, errors > 0 {
-                    Text("⛔️ \(errors)x Errors")
+                    Text("\(errors) Errors")
                 }
                 
                 if let warnings = vm.warningCount, warnings > 0 {
-                    Text("⚠️ \(warnings)x Warnings")
+                    Text("⚠️ \(warnings) Warnings")
                 }
                 
                 if let analyzerWarnings = vm.analyzerWarningCount, analyzerWarnings > 0 {
-                    Text("⚠️ \(analyzerWarnings)x Analyzer Warnings")
+                    Text("⚠️ \(analyzerWarnings) Analyzer Warnings")
                 }
                 
                 if let testFailures = vm.testFailureCount, testFailures > 0 {
-                    Text("⛔️ \(testFailures)x Test Failures")
+                    Text("⛔️ \(testFailures) Test Failures")
                 }
             }
             .animation(.default, value: vm.errorCount)
@@ -47,6 +49,9 @@ struct ActionCard: View {
             .animation(.default, value: vm.testFailureCount)
         }
         .task {
+            load()
+        }
+        .onChange(of: action.attributes?.completionStatus) {
             load()
         }
         .onChange(of: store.connectAccount?.id) {
@@ -65,24 +70,21 @@ struct ActionCard: View {
                 
                 Text(action.id)
                 
-                Image(systemName: "hammer")
+                Image(systemName: "hammer.fill")
             }
         }
     }
 
     private func load() {
+        let actionID = action.id
+
         Task {
             guard !store.connectDemoMode else { return }
 
-            async let issues: () = vm.buildIssues(action.id, store: store)
-            async let artifacts: () = vm.buildArtifacts(action.id, store: store)
+            async let issues: () = vm.buildIssues(actionID, store: store)
+            async let artifacts: () = vm.buildArtifacts(actionID, store: store)
 
             _ = try? await (issues, artifacts)
         }
     }
 }
-
-//#Preview {
-//    ActionCard()
-//        .darkSchemePreferred()
-//}

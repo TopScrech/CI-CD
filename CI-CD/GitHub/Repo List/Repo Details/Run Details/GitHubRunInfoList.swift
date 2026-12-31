@@ -54,11 +54,7 @@ struct GitHubRunInfoList: View {
     }
     
     private var statusText: String {
-        if let conclusion = run.conclusion {
-            return conclusion
-        }
-        
-        return run.status ?? String(localized: "Unknown")
+        GitHubStatusTitle.run(run.conclusion ?? run.status)
     }
 }
 

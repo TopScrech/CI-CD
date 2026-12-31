@@ -1,17 +1,34 @@
 import ScrechKit
-import AppStoreConnect_Swift_SDK
+import ASC
 
 struct ConnectAppList: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var vm = AppListVM()
     @EnvironmentObject private var store: ValueStore
     
     @State private var sheetAuth = false
     
     var body: some View {
+        // The cache only speeds up loading, so it is hidden after a failure, but open app screens still need it
+        let products = vm.errorMessage == nil
+            ? vm.visibleProducts(hidingRemovedApps: store.connectHideRemovedApps && !store.connectDemoMode)
+            : []
+
         List {
             if store.connectDemoMode || store.connectAuthorized {
-                ForEach(vm.products) {
-                    AppCard($0)
+                if let errorMessage = vm.errorMessage {
+                    ProjectListErrorView(message: errorMessage) {
+                        store.bumpRefreshToken(for: .connect)
+                    } openSettings: {
+                        sheetAuth = true
+                    }
+                }
+                
+                Section {
+                    ForEach(products) {
+                        AppCard($0)
+                            .environment(vm.appViewModel(for: $0.id))
+                    }
                 }
             } else {
                 ProjectListCredentialsUnavailableView(serviceName: "App Store Connect") {
@@ -19,12 +36,25 @@ struct ConnectAppList: View {
                 }
             }
         }
-        .animation(.default, value: vm.products.count)
+        .navigationDestination(for: ProductRoute.self) { route in
+            if let product = vm.products.first(where: { $0.id == route.id }) {
+                ProductDetails(product)
+                    .environment(vm.appViewModel(for: route.id))
+            }
+        }
+        .animation(reduceMotion ? nil : .default, value: products.map(\.id))
         .scrollIndicators(.never)
-        .refreshableTask(fetch)
+        .task {
+            fetch()
+        }
+        .refreshable {
+            await Task { await loadProducts() }.value
+        }
         .sheet($sheetAuth) {
-            ConnectAuthView {
-                fetch()
+            NavigationStack {
+                ConnectAuthView {
+                    fetch()
+                }
             }
         }
         .onChange(of: store.connectAccount?.id, fetch)
@@ -33,13 +63,11 @@ struct ConnectAppList: View {
     }
     
     private func fetch() {
-        Task {
-            if store.connectDemoMode {
-                vm.products = [CiProduct.preview]
-            } else {
-                try? await vm.fetchProducts(store: store)
-            }
-        }
+        Task { await loadProducts() }
+    }
+
+    private func loadProducts() async {
+        await vm.fetchProducts(store: store)
     }
 }
 
